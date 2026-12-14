@@ -49,7 +49,7 @@ export function discover(db, filters) {
       <a class="hero-link" href="#/discover/list">浏览近期活动</a>
     </div>
     <figure class="hero-image">
-      <img src="./assets/campus.jpg" alt="清华大学紫荆公寓前，学生们穿行在社团招新摊位之间" fetchpriority="high" decoding="async">
+      <img src="./assets/campus.jpg" alt="三位同学坐在校园草坪上交流" fetchpriority="high" decoding="async">
     </figure>
   </section>
   <section class="event-section" id="event-list" aria-labelledby="event-list-title">
