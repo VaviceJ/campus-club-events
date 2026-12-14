@@ -40,7 +40,7 @@ function navigation(view) {
     actor.role === 'staff' ? nav('attendance', view === 'attendance', '签到台', 'check') : '',
   ];
   return `<div class="shell header-inner">
-    <a class="brand" href="#/discover"><span class="brand-mark">${icon('calendar')}</span><span>校集<small>校园社团活动</small></span></a>
+    <a class="brand" href="#/discover"><span>校集<span class="brand-dot" aria-hidden="true">.</span></span><small>校园社团活动</small></a>
     <nav aria-label="主导航">${links.join('')}</nav>
     <label class="identity"><span>演示身份</span><select id="actor" aria-label="演示身份">
       <optgroup label="学生">${people.filter(person => person.role === 'student').map(person => option(person.id, person.name, actor.id)).join('')}</optgroup>

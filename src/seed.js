@@ -1,8 +1,8 @@
 export const categories = {
-  workshop: { label: '工作坊', art: '✳' },
-  culture: { label: '文艺', art: '✦' },
-  sport: { label: '运动', art: '◉' },
-  service: { label: '志愿服务', art: '✿' },
+  workshop: { label: '工作坊' },
+  culture: { label: '文艺' },
+  sport: { label: '运动' },
+  service: { label: '志愿服务' },
 };
 
 export const people = [

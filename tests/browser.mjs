@@ -17,6 +17,13 @@ try {
   await page.goto(origin);
   await visible(page.getByRole('heading', { name: '近期活动' }));
   assert.equal(await page.locator('.event-card').count(), 6);
+  const photos = await page.locator('.hero-image img, .event-card img').evaluateAll(async images => {
+    for (const image of images) image.loading = 'eager';
+    await Promise.all(images.map(image => image.decode()));
+    return images.map(image => image.naturalWidth);
+  });
+  assert.equal(photos.length, 7);
+  assert.ok(photos.every(width => width >= 400));
   await page.getByRole('button', { name: '运动', exact: true }).click();
   await visible(page.getByRole('link', { name: '查看 沿湖晨跑计划' }));
   assert.equal(await page.locator('.event-card').count(), 1);

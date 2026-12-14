@@ -60,4 +60,19 @@ scripts/             本地服务、构建和静态检查
 - Eventics 的校园活动场景和学生／发布者视角帮助确定活动发现与管理端的职责。[项目源码与 README](https://github.com/Avison-De-souza/event-management)
 - Hi.Events 的活动名额和签到概览帮助确定确认人数、应到与已到指标。[项目源码与 README](https://github.com/HiEventsDev/Hi.Events)
 - pretixSCAN 的按名单检入方式帮助确定签到名单由报名资格推导，以及重复签到反馈。[项目源码与 README](https://github.com/pretix/pretixscan-desktop) · [签到名单说明](https://docs.pretix.eu/guides/check-in/check-in-lists/)
-- 首页照片由 Keira Burton 拍摄，来自 Pexels。照片体现校园活动场景。[原照片](https://www.pexels.com/photo/multiethnic-students-studying-together-in-park-6146960/)
+
+### 前端排版与演示照片
+
+首页参考 Cereal 的摄影专题排版，让照片占据主要版面，用宋体标题和细分隔线整理活动信息。[Paper Digital 的 Cereal 案例](https://www.paper-digital.com/cases/cereal)
+
+照片为演示活动的场景配图，来自 Pexels。页面使用本地图片文件。替换活动配图时，在这里更新来源，并在 `src/features/discover.js` 内更新活动 ID 对应的文件。
+
+| 位置 | 摄影者与来源 |
+| --- | --- |
+| 首页校园草坪 | [Keira Burton](https://www.pexels.com/photo/multiethnic-students-studying-together-in-park-6146960/) |
+| 版画工作坊 | [Teona Swift](https://www.pexels.com/photo/woman-holding-a-wooden-stamp-6851130/) |
+| 草地电影放映夜 | [Son Tung Tran](https://www.pexels.com/photo/people-sitting-on-chairs-in-an-outdoor-cinema-6521575/) |
+| 沿湖晨跑计划 | [aryapandusedjati](https://www.pexels.com/photo/group-of-runners-enjoying-a-morning-jog-outdoors-34712226/) |
+| 旧书交换小站 | [Nafi's Eye](https://www.pexels.com/photo/people-browsing-books-at-an-outdoor-marketplace-36720201/) |
+| 午后不插电音乐会 | [Emily MacDonald](https://www.pexels.com/photo/a-person-playing-the-acoustic-guitar-in-a-performance-with-a-band-10423281/) |
+| 把春天种进花盆 | [Anna Shvets](https://www.pexels.com/photo/person-repotting-house-plants-5830878/) |

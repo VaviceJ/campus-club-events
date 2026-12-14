@@ -7,11 +7,18 @@ function availabilityBadge(db, event) {
   return badge(label, { 报名中: 'green', 可候补: 'amber' }[label] ?? 'neutral');
 }
 
-export function cover(event) {
-  const category = categories[event.category];
-  return `<div class="cover cover-${event.category}" aria-hidden="true">
-    <span class="cover-orbit"></span><span class="cover-art">${category.art}</span>
-  </div>`;
+const covers = {
+  print: 'workshop',
+  film: 'cinema',
+  run: 'running',
+  books: 'books',
+  music: 'guitar',
+  plant: 'plants',
+};
+
+export function cover(event, loading = 'lazy') {
+  const photo = Object.hasOwn(covers, event.id) ? covers[event.id] + '.webp' : 'campus.jpg';
+  return `<div class="cover"><img src="./assets/${photo}" alt="" loading="${loading}" decoding="async"></div>`;
 }
 
 function card(db, event) {
@@ -19,12 +26,11 @@ function card(db, event) {
     <a class="card-link" href="${href('event', event.id)}" aria-label="查看 ${esc(event.title)}">
       ${cover(event)}
       <div class="card-body">
-        <div class="card-kicker"><span>${categories[event.category].label}</span>${availabilityBadge(db, event)}</div>
+        <div class="card-kicker"><span>${categories[event.category].label} · ${esc(event.club)}</span>${availabilityBadge(db, event)}</div>
         <h3>${esc(event.title)}</h3>
-        <p class="club">${esc(event.club)}</p>
         <p class="meta">${icon('calendar')}${formatDate(event.startsAt)}</p>
         <p class="meta">${icon('pin')}${esc(event.location)}</p>
-        <div class="card-footer"><span class="meta">${icon('people')}${occupied(db, event.id)} / ${event.capacity} 人</span><span class="card-more">查看活动</span></div>
+        <div class="card-footer"><span class="meta">${icon('people')}${occupied(db, event.id)} / ${event.capacity} 人</span></div>
       </div>
     </a>
   </article>`;
@@ -36,13 +42,15 @@ export function discover(db, filters) {
     .filter(event => !filters.query || [event.title, event.club, event.location].join(' ').toLowerCase()
       .includes(filters.query.trim().toLowerCase()))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  return `<section class="hero">
-    <div class="hero-content"><p class="hero-kicker"><span></span> 社团活动日历</p>
-      <h1>在校园，找到<br>你的下一场活动。</h1>
-      <p class="hero-copy">浏览社团活动，在线报名，在现场和同好见面。</p>
-      <a class="button hero-button" href="#/discover/list">浏览近期活动</a>
+  return `<section class="hero" aria-labelledby="discover-title">
+    <div class="hero-content">
+      <h1 id="discover-title">校园活动<span>日历</span></h1>
+      <p class="hero-copy">找一场感兴趣的活动，<br class="hero-break">和社团的同学碰个面。</p>
+      <a class="hero-link" href="#/discover/list">浏览近期活动</a>
     </div>
-    <div class="hero-image" role="img" aria-label="在校园草坪上一起学习的大学生"></div>
+    <figure class="hero-image">
+      <img src="./assets/campus.jpg" alt="三位同学坐在校园草坪上交流" fetchpriority="high" decoding="async">
+    </figure>
   </section>
   <section class="event-section" id="event-list" aria-labelledby="event-list-title">
     <div class="section-title"><h2 id="event-list-title">近期活动</h2><span>${matching.length} 场活动</span></div>
@@ -72,7 +80,7 @@ export function detail(db, event, actor) {
   return `<a class="back-link" href="#/discover">返回活动列表</a>
   ${heading(event.title, event.club)}
   <div class="detail-grid">
-    <article class="panel detail-panel">${cover(event)}
+    <article class="panel detail-panel">${cover(event, 'eager')}
       <div class="panel-body"><h2>活动介绍</h2><p class="description">${esc(event.description)}</p></div>
     </article>
     <aside class="panel panel-body">
