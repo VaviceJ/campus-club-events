@@ -65,12 +65,12 @@ scripts/             本地服务、构建和静态检查
 
 首页参考 Cereal 的摄影专题排版，让照片占据主要版面，用宋体标题和细分隔线整理活动信息。[Paper Digital 的 Cereal 案例](https://www.paper-digital.com/cases/cereal)
 
-照片为演示活动的场景配图，来自 Pexels。页面使用本地图片文件。替换活动配图时，在这里更新来源，并在 `src/features/discover.js` 内更新活动 ID 对应的文件。
+照片为演示活动的场景配图，页面使用本地图片文件。替换活动配图时，在这里更新来源，并在 `src/features/discover.js` 内更新活动 ID 对应的文件。
 
 | 位置 | 摄影者与来源 |
 | --- | --- |
-| 首页校园草坪 | [Keira Burton](https://www.pexels.com/photo/multiethnic-students-studying-together-in-park-6146960/) |
-| 版画工作坊 | [Teona Swift](https://www.pexels.com/photo/woman-holding-a-wooden-stamp-6851130/) |
+| 首页社团招新 | [葉又嘉，《百團大戰》](https://commons.wikimedia.org/wiki/File:%E7%99%BE%E5%9C%98%E5%A4%A7%E6%88%B0.jpg)，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。网页用图已缩放，并随屏幕尺寸裁切。 |
+| 版画工作坊 | [Sélina Farzaei](https://unsplash.com/photos/rubber-stamps-and-ink-on-mat-JYVLuyGyxlQ)，[Unsplash License](https://unsplash.com/license) |
 | 草地电影放映夜 | [Son Tung Tran](https://www.pexels.com/photo/people-sitting-on-chairs-in-an-outdoor-cinema-6521575/) |
 | 沿湖晨跑计划 | [aryapandusedjati](https://www.pexels.com/photo/group-of-runners-enjoying-a-morning-jog-outdoors-34712226/) |
 | 旧书交换小站 | [Nafi's Eye](https://www.pexels.com/photo/people-browsing-books-at-an-outdoor-marketplace-36720201/) |
