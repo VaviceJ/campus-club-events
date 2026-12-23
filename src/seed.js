@@ -6,10 +6,10 @@ export const categories = {
 };
 
 export const people = [
-  { id: 'lin', name: '林知夏', role: 'student' },
-  { id: 'chen', name: '陈一诺', role: 'student' },
-  { id: 'zhou', name: '周予安', role: 'student' },
-  { id: 'tang', name: '唐雨禾', role: 'student' },
+  { id: 'lin', name: '林知夏', role: 'student', number: '20240001', college: '计算机学院', major: '软件工程', grade: '2024级', bio: '喜欢用相机记录校园生活，最近想试试手工版画。' },
+  { id: 'chen', name: '陈一诺', role: 'student', number: '20240002', college: '艺术学院', major: '视觉传达设计', grade: '2024级', bio: '平时做海报和插画，也喜欢参加校园跑团。' },
+  { id: 'zhou', name: '周予安', role: 'student', number: '20240003', college: '文学学院', major: '汉语言文学', grade: '2024级', bio: '喜欢读诗和弹吉他，想把喜欢的诗句做成版画书签。' },
+  { id: 'tang', name: '唐雨禾', role: 'student', number: '20240004', college: '外语学院', major: '英语', grade: '2024级', bio: '喜欢旅行和手账，希望认识一起参加手工活动的朋友。' },
   { id: 'organizer', name: '社团组织者', role: 'organizer' },
   { id: 'staff', name: '签到工作人员', role: 'staff' },
 ];
@@ -51,5 +51,36 @@ export function createSeed(now = new Date()) {
     id, eventId, studentId, status, createdAt: new Date(now.getTime() - (20 - index) * 60_000).toISOString(),
     checkedInAt: null,
   }));
-  return { version: 1, events, registrations };
+  addPendingExamples({ events, registrations }, now.getTime());
+  return { version: 1, pendingExamples: true, events, registrations, demoHistoryVersion: 1, archive: demoHistory(now) };
+}
+
+export function addPendingExamples(db, now) {
+  const samples = [['film', 'chen'], ['film', 'zhou'], ['film', 'tang'], ['books', 'zhou'], ['books', 'chen']];
+  samples.forEach(([eventId, studentId], index) => {
+    const event = db.events.find(item => item.id === eventId);
+    if (event?.status !== 'published' || Date.parse(event.deadline) <= now) return;
+    if (db.registrations.some(row => row.eventId === eventId && row.studentId === studentId)) return;
+    db.registrations.push({ id: `demo-${eventId}-${studentId}`, eventId, studentId, status: 'pending',
+      createdAt: new Date(now - (10 - index) * 60000).toISOString(), checkedInAt: null });
+  });
+}
+
+export function demoHistory(now = new Date()) {
+  return [
+    ['lin', '校园摄影分享会', 'confirmed', true],
+    ['lin', '旧书交流会', 'cancelled', false],
+    ['zhou', '吉他体验课', 'confirmed', true],
+    ['lin', '湖畔读书会', 'confirmed', false],
+    ['zhou', '诗歌朗读会', 'confirmed', true],
+    ['zhou', '校园写生课', 'confirmed', false],
+    ['zhou', '手工装帧课', 'confirmed', true],
+    ['zhou', '古诗词赏析', 'confirmed', true],
+    ['chen', '海报设计沙龙', 'confirmed', true],
+    ['chen', '城市速写课', 'confirmed', true],
+  ].map(([studentId, title, status, attended], index) => {
+    const end = now.getTime() - (index + 1) * 86400000;
+    return { studentId, title, status, endsAt: new Date(end).toISOString(),
+      checkedInAt: attended ? new Date(end - 3600000).toISOString() : null };
+  });
 }

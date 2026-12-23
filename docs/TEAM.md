@@ -171,3 +171,7 @@ scripts/             本地服务、构建和静态检查
 | 旧书交换小站 | [Nafi's Eye](https://www.pexels.com/photo/people-browsing-books-at-an-outdoor-marketplace-36720201/) |
 | 午后不插电音乐会 | [Emily MacDonald](https://www.pexels.com/photo/a-person-playing-the-acoustic-guitar-in-a-performance-with-a-band-10423281/) |
 | 把春天种进花盆 | [Anna Shvets](https://www.pexels.com/photo/person-repotting-house-plants-5830878/) |
+
+### 报名审核联调
+
+组织者从活动详情页点击「管理报名」进入审核页。拒绝时必须填写理由，系统去除首尾空白后将其保存在报名记录的 `rejectionReason` 字段。组织者在学生详情查看，学生在「我的报名」查看。旧记录无此字段时省略理由。通过审核和候补排序规则保持不变。

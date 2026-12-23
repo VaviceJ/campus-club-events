@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeRegistration, apply, cancel, checkIn, closeEvent, occupied, queue, review, saveEvent } from '../src/domain.js';
+import { attendanceHistory, activeRegistration, apply, cancel, checkIn, closeEvent, occupied, queue, review, saveEvent } from '../src/domain.js';
 import { createSeed, people } from '../src/seed.js';
 
 const now = new Date('2026-12-14T02:00:00Z').getTime();
@@ -67,4 +67,26 @@ test('拒绝重复申请、越权、无效日期、容量下调和活动开始�
   assert.throws(() => saveEvent(db, organizer, { ...sample, startsAt: 'bad' }, now), /有效时间/);
   assert.throws(() => saveEvent(db, organizer, { ...sample, id: 'print' }, now), /少于已确认/);
   assert.throws(() => cancel(db, lin, 'r1', Date.parse(db.events[0].startsAt)), /已开始/);
+});
+
+test('出勤率排除取消、未结束、结束时间未知、候补与本次活动', () => {
+  const db = createSeed(new Date(now));
+  const history = attendanceHistory(db, 'lin', 'film', now);
+  assert.deepEqual([history.rate, history.cancelled, history.missed], [50, 1, 1]);
+  delete db.archive;
+  assert.equal(attendanceHistory(db, 'lin', 'film', now).rate, null);
+  db.events[0].endsAt = new Date(now + 1).toISOString();
+  assert.equal(attendanceHistory(db, 'lin', 'film', now).rate, null);
+  db.events[0].endsAt = new Date(now - 1).toISOString();
+  assert.equal(attendanceHistory(db, 'lin', 'film', now).rate, 0);
+  assert.equal(attendanceHistory(db, 'lin', 'print', now).rate, null);
+  assert.equal(attendanceHistory(db, 'zhou', 'film', now).rate, null);
+});
+
+test('拒绝报名必须填写理由，校验失败时保留待审核状态', () => {
+  const db = seed();
+  assert.throws(() => review(db, organizer, 'r5', 'reject', now, '   '), /拒绝理由/);
+  const row = review(db, organizer, 'r5', 'reject', now, '  请补充材料  ');
+  assert.equal(row.status, 'rejected');
+  assert.equal(row.rejectionReason, '请补充材料');
 });

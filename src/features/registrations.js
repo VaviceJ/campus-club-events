@@ -12,6 +12,7 @@ export function registrations(db, actor) {
       return `<article class="panel result-row">
         <div><a class="result-title" href="${href('event', event.id)}">${esc(event.title)}</a>
         <p>${formatDate(event.startsAt)} · ${esc(event.location)}</p>
+        ${row.rejectionReason ? `<p class="reason">拒绝理由：${esc(row.rejectionReason)}</p>` : ''}
         ${position ? `<p>候补第 ${position} 位</p>` : ''}
         ${row.checkedInAt ? `<p>已签到 · ${formatDate(row.checkedInAt)}</p>` : ''}</div>
         <div class="row-actions">${rowStatus(row)}${canCancel ? button('取消报名', 'cancel', row.id) : ''}</div>

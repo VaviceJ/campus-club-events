@@ -2,7 +2,7 @@ import { api, storageKey } from './api.js';
 import { people } from './seed.js';
 import { attendance } from './features/attendance.js';
 import { detail, discover } from './features/discover.js';
-import { editEvent, management, reviewPage } from './features/manage.js';
+import { editEvent, management, reviewDetail, reviewPage } from './features/manage.js';
 import { registrations } from './features/registrations.js';
 import { empty, href, icon, option, studentName } from './ui.js';
 
@@ -12,6 +12,19 @@ const notice = document.querySelector('#notice');
 const dialog = document.querySelector('#dialog');
 const roleHome = { student: 'discover', organizer: 'manage', staff: 'attendance' };
 const filters = { category: '', query: '' };
+const reviewFilters = { status: 'all', query: '' };
+
+function filterStudents() {
+  const rows = main.querySelectorAll('[data-student]');
+  let count = 0;
+  for (const row of rows) {
+    row.hidden = !row.dataset.student.includes(reviewFilters.query.trim());
+    if (!row.hidden) count++;
+  }
+  main.querySelector('#review-count').textContent = `共 ${count} 条报名记录`;
+  main.querySelector('#review-empty').hidden = count > 0;
+}
+
 let attendeeQuery = '';
 let actor = people.find(person => person.id === sessionStorage.getItem('campus-demo-actor')) ?? people[0];
 let renderCount = 0;
@@ -61,7 +74,7 @@ function page(db, view, id) {
     case 'event': return detail(db, event, actor);
     case 'mine': return registrations(db, actor);
     case 'manage': return management(db);
-    case 'review': return reviewPage(db, event);
+    case 'review': return reviewPage(db, event, reviewFilters);
     case 'edit':
       return id && (!event || event.status === 'closed')
         ? empty('无法编辑该活动', '请返回活动管理重新选择。') : editEvent(event);
@@ -71,6 +84,10 @@ function page(db, view, id) {
 }
 
 async function render({ navigate = false } = {}) {
+  if (navigate) {
+    Object.assign(reviewFilters, { status: 'all', query: '' });
+    if (dialog.open) dialog.close('dismiss');
+  }
   const request = ++renderCount;
   const { view, id } = route();
   if (!header.firstElementChild || navigate) header.innerHTML = navigation(view);
@@ -78,6 +95,7 @@ async function render({ navigate = false } = {}) {
     const db = await api.snapshot();
     if (request !== renderCount) return;
     main.innerHTML = page(db, view, id);
+    if (main.querySelector('#student-search')) filterStudents();
   } catch {
     main.innerHTML = empty('无法读取演示数据', '请检查浏览器是否允许本地存储，或使用页面底部的重置按钮。');
   }
@@ -126,12 +144,53 @@ dialog.addEventListener('close', () => {
   if (dialog.returnValue === 'confirm') callback?.();
 });
 
+dialog.addEventListener('click', event => {
+  const control = event.target.closest('.student-detail [data-action]');
+  if (!control) return;
+  const { action, id } = control.dataset;
+  confirmation = () => actions[action](id);
+  dialog.close('confirm');
+});
+
 const actions = {
+  profile: async id => {
+    if (actor.role !== 'organizer') return;
+    const content = reviewDetail(await api.snapshot(), route().id, id);
+    if (!content) return flash('报名记录已更新，请刷新页面。', true);
+    dialog.innerHTML = content;
+    dialog.returnValue = 'dismiss';
+    dialog.showModal();
+  },
   apply: id => mutate('apply', [id], '报名已提交，请等待审核。'),
   approve: id => mutate('review', [id, 'approve'], row => row.status === 'confirmed'
     ? '审核通过，已确认名额。' : '审核通过，已加入候补。'),
-  reject: id => confirm('拒绝报名？', '学生将在报名页看到审核结果。', () =>
-    mutate('review', [id, 'reject'], '已拒绝本次报名。')),
+  reject: id => {
+    dialog.innerHTML = `<form id="reject-form">
+      <h2 id="dialog-title">拒绝报名</h2>
+      <p>学生将在「我的报名」中看到理由。</p>
+      <label>拒绝理由<textarea name="reason" rows="4" required autofocus></textarea></label>
+      <div role="alert"></div>
+      <div class="row-actions"><button type="button" class="button secondary">返回</button>
+      <button type="submit" class="button primary">确认拒绝</button></div></form>`;
+    const form = dialog.querySelector('form');
+    const message = form.querySelector('[role="alert"]');
+    form.querySelector('button').onclick = () => dialog.close('dismiss');
+    form.onsubmit = event => {
+      event.preventDefault();
+      const reason = form.elements.reason.value.trim();
+      if (!reason) {
+        message.textContent = '请填写拒绝理由。';
+        form.elements.reason.focus();
+        return;
+      }
+      mutate('review', [id, 'reject', undefined, reason], '已拒绝本次报名。', () => {
+        dialog.close('dismiss');
+        render();
+      }, error => { message.textContent = error; });
+    };
+    dialog.returnValue = 'dismiss';
+    dialog.showModal();
+  },
   cancel: id => confirm('取消报名？', '已确认报名取消后，空出的名额将自动分配给符合条件的候补学生。', () =>
     mutate('cancel', [id], promoted => promoted.length ? `已取消报名，${studentName(promoted[0].studentId)}等 ${promoted.length} 人补位。` : '已取消报名。')),
   'close-event': id => confirm('关闭报名？', '学生将无法提交新申请，现有报名仍可审核与签到。', () =>
@@ -144,6 +203,12 @@ const actions = {
 };
 
 main.addEventListener('click', event => {
+  const tab = event.target.closest('[data-filter]');
+  if (tab) {
+    reviewFilters.status = tab.dataset.filter;
+    render().then(() => main.querySelector('[data-filter][aria-pressed="true"]')?.focus({ preventScroll: true }));
+    return;
+  }
   const category = event.target.closest('[data-category]');
   if (category) {
     filters.category = category.dataset.category;
@@ -152,6 +217,12 @@ main.addEventListener('click', event => {
   }
   const control = event.target.closest('[data-action]');
   if (control && Object.hasOwn(actions, control.dataset.action)) actions[control.dataset.action](control.dataset.id);
+});
+
+main.addEventListener('input', event => {
+  if (event.target.id !== 'student-search') return;
+  reviewFilters.query = event.target.value;
+  filterStudents();
 });
 
 main.addEventListener('submit', event => {

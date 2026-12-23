@@ -103,12 +103,14 @@ export function apply(db, actor, id, now = Date.now()) {
   return row;
 }
 
-export function review(db, actor, id, decision, now = Date.now()) {
+export function review(db, actor, id, decision, now = Date.now(), reason = '') {
   requireRole(actor, 'organizer');
   const row = getRegistration(db, id);
   const event = getEvent(db, row.eventId);
   if (row.status !== 'pending') throw new Error('该记录已处理。');
   if (decision === 'reject') {
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error('请填写拒绝理由。');
+    row.rejectionReason = reason.trim();
     row.status = 'rejected';
   } else if (decision === 'approve') {
     if (event.status === 'draft' || Date.parse(event.startsAt) <= now) throw new Error('该活动无法再审核报名。');
@@ -140,4 +142,18 @@ export function checkIn(db, actor, id, now = Date.now()) {
   if (row.checkedInAt) throw new Error('该同学已签到。');
   row.checkedInAt = new Date(now).toISOString();
   return row;
+}
+
+export function attendanceHistory(db, studentId, eventId, now = Date.now()) {
+  const events = new Map(db.events.map(event => [event.id, event]));
+  const past = db.registrations.filter(row => row.eventId !== eventId && row.studentId === studentId)
+    .map(row => ({ ...row, title: events.get(row.eventId)?.title, endsAt: events.get(row.eventId)?.endsAt }));
+  const records = [...past, ...(db.archive ?? [])].filter(row =>
+    row.studentId === studentId && Date.parse(row.endsAt) <= now &&
+    ['confirmed', 'cancelled'].includes(row.status))
+    .sort((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt));
+  const confirmed = records.filter(row => row.status === 'confirmed');
+  const attended = confirmed.filter(row => row.checkedInAt).length;
+  return { records, attended, missed: confirmed.length - attended, cancelled: records.length - confirmed.length,
+    rate: confirmed.length ? Math.round(1000 * attended / confirmed.length) / 10 : null };
 }
