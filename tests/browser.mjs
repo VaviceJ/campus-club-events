@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { startServer } from '../scripts/serve.mjs';
 
 const server = await startServer(0);
 let browser;
 try {
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+  browser = await chromium.launch(process.env.BROWSER_PATH
+    ? { executablePath: process.env.BROWSER_PATH }
+    : { channel: process.env.BROWSER_CHANNEL || 'chrome' });
   const page = await browser.newPage({ viewport: { width: 1360, height: 920 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -68,6 +71,26 @@ try {
   await page.reload();
   await visible(roster.filter({ hasText: '周予安' }).getByText('已签到', { exact: true }));
 
+  const statistics = page.getByRole('region', { name: '签到统计' });
+  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '1', '1', '50%']);
+  assert.equal(await roster.filter({ hasText: '周予安' }).getByRole('button', { name: '确认签到' }).count(), 0);
+  await click('未签到');
+  await page.waitForSelector('.result-row:has-text("周予安")', { state: 'detached' });
+  await visible(roster.filter({ hasText: '陈一诺' }));
+  await click('已签到');
+  await page.waitForSelector('.result-row:has-text("陈一诺")', { state: 'detached' });
+  assert.equal(await roster.count(), 1);
+  const [download] = await Promise.all([page.waitForEvent('download'), click('导出出勤记录')]);
+  assert.match(download.suggestedFilename(), /^周末版画工作坊-出勤记录-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csvLines = (await readFile(await download.path(), 'utf8')).trim().split('\r\n');
+  assert.equal(csvLines[0], '序号,姓名,报名时间,签到状态,签到时间');
+  assert.equal(csvLines.length, 3);
+  assert.match(csvLines[1], /^1,陈一诺,.+,未签到,$/);
+  assert.match(csvLines[2], /^2,周予安,.+,已签到,.+$/);
+  await visible(page.getByRole('status').getByText('已导出「周末版画工作坊」的 2 条出勤记录。'));
+  await click('全部');
+  await visible(roster.filter({ hasText: '陈一诺' }));
+
   await as('organizer');
   await page.getByRole('link', { name: '周末版画工作坊' }).click();
   await visible(roster.filter({ hasText: '周予安' }).getByText(/已签到 ·/));
@@ -75,8 +98,7 @@ try {
   await as('staff');
   await click('发起二维码签到');
   await visible(page.getByRole('img', { name: '活动签到二维码' }));
-  const statistics = page.getByRole('region', { name: '签到统计' });
-  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '1', '1']);
+  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '1', '1', '50%']);
   const popup = page.waitForEvent('popup');
   await page.getByRole('link', { name: '打开学生签到页' }).click();
   const student = await popup;
@@ -98,7 +120,11 @@ try {
   await student.getByRole('button', { name: '确认签到' }).click();
   await visible(student.getByRole('heading', { name: '已签到', exact: true }));
   await visible(roster.filter({ hasText: '陈一诺' }).getByText('已签到', { exact: true }));
-  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '2', '0']);
+  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '2', '0', '100%']);
+  await click('未签到');
+  await visible(page.getByRole('heading', { name: '全部同学都已签到' }));
+  await click('全部');
+  await visible(roster.filter({ hasText: '陈一诺' }));
   await click('结束自助签到');
   await visible(page.getByRole('button', { name: '发起二维码签到' }));
   await student.close();
@@ -112,7 +138,7 @@ try {
   await visible(page.getByRole('status').getByText('演示数据已重置。'));
   assert.equal(await page.getByLabel('演示身份').inputValue(), 'lin');
   assert.deepEqual(errors, []);
-  console.log('浏览器脚本通过。验证发布、报名审核、候补递补、人工与自助签到、统计同步、持久化及移动端布局。');
+  console.log('浏览器脚本通过。验证发布、报名审核、候补递补、人工与自助签到、名单筛选与出勤统计、出勤记录导出、持久化及移动端布局。');
 } finally {
   await browser?.close();
   server.close();

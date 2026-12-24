@@ -1,4 +1,4 @@
-import { activeRegistration, activeSelfCheckIn } from '../domain.js';
+import { activeRegistration, activeSelfCheckIn, attendanceRows, attendanceSummary, rosterStates } from '../domain.js';
 import { badge, button, empty, esc, formatDate, heading, href, option, studentName } from '../ui.js';
 import { renderSVG } from '../vendor/uqr.js';
 
@@ -29,32 +29,46 @@ function checkInStation(event, pageUrl) {
   </section>`;
 }
 
-export function attendance(db, eventId, query, pageUrl) {
+export function attendance(db, eventId, view, pageUrl) {
   const events = db.events.filter(event => event.status !== 'draft');
   const event = events.find(event => event.id === eventId) ?? events[0];
   if (!event) return heading('签到台') + empty('暂无可签到活动', '组织者发布活动后即可查看签到名单。');
-  const roster = db.registrations.filter(row => row.eventId === event.id && row.status === 'confirmed');
-  const checkedIn = roster.filter(row => row.checkedInAt).length;
-  const filtered = roster.filter(row => studentName(row.studentId).includes(query.trim()));
+  const roster = attendanceRows(db, event.id);
+  const summary = attendanceSummary(roster);
+  const query = view.query.trim();
+  const rows = attendanceRows(db, event.id, view.state)
+    .filter(row => studentName(row.studentId).includes(query));
+  const waiting = query ? ['没有匹配的同学', '试试换个姓名搜索。']
+    : view.state === 'present' ? ['还没有同学签到', '同学到场后在名单中确认签到，记录会显示在这里。']
+      : view.state === 'absent' ? ['全部同学都已签到', '当前确认名单里的同学都已到场。']
+        : ['暂无确认报名', '报名审核通过后，确认名单会自动更新。'];
   return `${heading('签到台', '根据当前确认名单核验身份并记录到场时间。')}
     <div class="panel panel-body checkin-toolbar">
       <label>签到活动<select id="checkin-event">${events.map(item => option(item.id, item.title, event.id)).join('')}</select></label>
-      <form id="roster-search" class="search" role="search"><input name="query" aria-label="搜索名单" placeholder="按学生姓名查找" value="${esc(query)}">
+      <form id="roster-search" class="search" role="search"><input name="query" aria-label="搜索名单" placeholder="按学生姓名查找" value="${esc(view.query)}">
         <button class="text-button" type="submit">搜索</button></form>
     </div>
-    <div class="summary-grid" role="region" aria-label="签到统计" aria-live="polite">
-      <div class="panel stat"><span>应到</span><strong>${roster.length}</strong></div>
-      <div class="panel stat"><span>已签到</span><strong>${checkedIn}</strong></div>
-      <div class="panel stat"><span>未签到</span><strong>${roster.length - checkedIn}</strong></div>
+    <div class="summary-grid dense" role="region" aria-label="签到统计" aria-live="polite">
+      <div class="panel stat"><span>应到</span><strong>${summary.expected}</strong></div>
+      <div class="panel stat"><span>已签到</span><strong>${summary.present}</strong></div>
+      <div class="panel stat"><span>未签到</span><strong>${summary.absent}</strong></div>
+      <div class="panel stat"><span>出勤率</span><strong>${summary.rate}%</strong></div>
     </div>
     ${checkInStation(event, pageUrl)}
     <div class="section-title"><h2>签到名单</h2><span>${esc(event.location)}</span></div>
-    ${filtered.length ? `<div class="stack">${filtered.map(row => `<article class="panel result-row"
+    <div class="filters">
+      <div class="pills" aria-label="签到状态筛选">
+        ${Object.entries(rosterStates).map(([state, label]) => `<button type="button" class="pill"
+          data-roster-state="${state}" aria-pressed="${view.state === state}">${label}</button>`).join('')}
+      </div>
+      ${roster.length ? button('导出出勤记录', 'export-roster', event.id) : ''}
+    </div>
+    ${rows.length ? `<div class="stack">${rows.map(row => `<article class="panel result-row"
       data-registration="${esc(row.id)}"><div><strong>${esc(studentName(row.studentId))}</strong>
       <p>${row.checkedInAt ? formatDate(row.checkedInAt) : '已确认报名'}</p></div>
       <div class="row-actions">${row.checkedInAt ? badge('已签到', 'green') : button('确认签到', 'check-in', row.id, 'primary')}</div>
       </article>`).join('')}</div>`
-      : empty(query ? '没有匹配的同学' : '暂无确认报名', query ? '试试换个姓名搜索。' : '报名审核通过后，确认名单会自动更新。')}`;
+      : empty(...waiting)}`;
 }
 
 export function studentAttendance(db, actor) {

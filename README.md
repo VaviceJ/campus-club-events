@@ -29,6 +29,10 @@ node scripts/serve.mjs
 
 二维码编码的是学生签到页链接，由 [uqr 0.1.2](https://github.com/unjs/uqr) 在浏览器生成（[MIT 许可](src/vendor/uqr-LICENSE.txt)）。当前 Mock API 的签到会话和报名记录由同一浏览器、同一站点的标签页共享。手机跨设备扫码并实时汇总需要接入共享数据服务。
 
+### 签到名单筛选与出勤导出
+
+签到台顶部显示应到、已签到、未签到和出勤率。名单可按「全部 / 已签到 / 未签到」切换，并与姓名搜索叠加；筛选只改变列表显示，不改变报名记录。点击「导出出勤记录」会把当前活动的完整确认名单导出为 CSV（UTF-8 带 BOM，可直接用 Excel 打开），列为序号、姓名、报名时间、签到状态和签到时间，顺序与名单一致。已签到的同学在名单中不再显示签到入口，重复签到由领域规则拒绝。
+
 | 成员 | 业务模块 | 代码入口 |
 | --- | --- | --- |
 | A | 活动创建、草稿、编辑和发布 | `src/features/manage.js` 的活动表单与活动清单 |
@@ -56,4 +60,4 @@ npm install --no-save --package-lock=false playwright-core@1.57.0
 node tests/browser.mjs
 ```
 
-Windows 上可在启动浏览器脚本前用 `$env:BROWSER_CHANNEL = 'msedge'` 改用 Edge。
+Windows 上可在启动浏览器脚本前用 `$env:BROWSER_CHANNEL = 'msedge'` 改用 Edge；本机已装 Chromium 时可用 `BROWSER_PATH` 指定可执行文件，例如 `BROWSER_PATH=/usr/local/bin/chromium node tests/browser.mjs`。
