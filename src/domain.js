@@ -20,6 +20,66 @@ export function eventAvailability(db, event, now = Date.now()) {
   return occupied(db, event.id) >= event.capacity ? '可候补' : '报名中';
 }
 
+const day = 24 * 60 * 60 * 1000;
+export const timeWindows = { week: 7 * day, month: 30 * day };
+
+export function matchesTime(event, time, now = Date.now()) {
+  const window = timeWindows[time];
+  if (!window) return true;
+  const starts = Date.parse(event.startsAt);
+  return starts > now && starts <= now + window;
+}
+
+export function filterEvents(db, filters = {}, now = Date.now()) {
+  const query = String(filters.query ?? '').trim().toLowerCase();
+  const { category = '', time = '', availability = '' } = filters;
+  return db.events.filter(event => event.status !== 'draft')
+    .filter(event => !category || event.category === category)
+    .filter(event => !query || [event.title, event.club, event.location].join(' ').toLowerCase().includes(query))
+    .filter(event => matchesTime(event, time, now))
+    .filter(event => !availability || eventAvailability(db, event, now) === availability)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+export function studentRegistrations(db, studentId, statusFilter = '') {
+  return db.registrations
+    .filter(row => row.studentId === studentId && (!statusFilter || row.status === statusFilter))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function registrationNextStep(db, event, row, now = Date.now()) {
+  if (!event) return { text: '活动已不存在。', action: null };
+  const started = Date.parse(event.startsAt) <= now;
+  const open = ['报名中', '可候补'].includes(eventAvailability(db, event, now));
+  if (row.checkedInAt) return { text: '已签到，不能取消报名。', action: null };
+  if (row.status === 'pending') {
+    return started
+      ? { text: '活动已开始，未审核的申请不再处理。', action: null }
+      : { text: '等待组织者审核，审核前可以取消申请。', action: 'cancel' };
+  }
+  if (row.status === 'confirmed') {
+    return started
+      ? { text: '报名已确认，活动已开始。', action: null }
+      : { text: '已占用名额，活动开始前可以取消；取消后名额会递补给候补同学。', action: 'cancel' };
+  }
+  if (row.status === 'waitlisted') {
+    if (started) return { text: '活动已开始，候补不再递补。', action: null };
+    const position = queue(db, event.id).findIndex(item => item.id === row.id) + 1;
+    return {
+      text: `已通过审核，正在候补第 ${position} 位；空出名额后按申请时间自动补位，也可以取消候补。`,
+      action: 'cancel',
+    };
+  }
+  if (['rejected', 'cancelled'].includes(row.status)) {
+    if (activeRegistration(db, event.id, row.studentId)) {
+      return { text: '已重新提交报名，请以最新一条记录为准。', action: null };
+    }
+    if (open) return { text: `${row.status === 'rejected' ? '审核未通过' : '已取消报名'}，报名仍开放，可以重新提交报名。`, action: 'reapply' };
+    return { text: `${row.status === 'rejected' ? '审核未通过' : '已取消报名'}，当前已不能重新报名。`, action: null };
+  }
+  return { text: '', action: null };
+}
+
 function requireRole(actor, role) {
   if (actor?.role !== role) throw new Error('当前演示身份不能执行此操作。');
 }
