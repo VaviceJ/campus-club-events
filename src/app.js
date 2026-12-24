@@ -1,4 +1,6 @@
 import { api, storageKey } from './api.js';
+import { attendanceRows } from './domain.js';
+import { csvName, rosterCsv, saveCsv } from './export.js';
 import { people } from './seed.js';
 import { attendance, studentAttendance, studentCheckIn } from './features/attendance.js';
 import { detail, discover } from './features/discover.js';
@@ -12,7 +14,7 @@ const notice = document.querySelector('#notice');
 const dialog = document.querySelector('#dialog');
 const roleHome = { student: 'discover', organizer: 'manage', staff: 'attendance' };
 const filters = { category: '', query: '' };
-let attendeeQuery = '';
+let rosterView = { state: 'all', query: '' };
 let actor = people.find(person => person.id === sessionStorage.getItem('campus-demo-actor')) ?? people[0];
 let renderCount = 0;
 let noticeTimer;
@@ -68,7 +70,7 @@ function page(db, view, id, code) {
     case 'edit':
       return id && (!event || event.status === 'closed')
         ? empty('无法编辑该活动', '请返回活动管理重新选择。') : editEvent(event);
-    case 'attendance': return attendance(db, id, attendeeQuery, location.href);
+    case 'attendance': return attendance(db, id, rosterView, location.href);
     default: return empty('页面不存在', '请从活动列表继续。', '<a class="button primary" href="#/discover">浏览活动</a>');
   }
 }
@@ -132,6 +134,18 @@ dialog.addEventListener('close', () => {
   if (dialog.returnValue === 'confirm') callback?.();
 });
 
+async function exportRoster(eventId) {
+  try {
+    const db = await api.snapshot();
+    const event = db.events.find(item => item.id === eventId);
+    const rows = attendanceRows(db, eventId);
+    saveCsv(csvName(event), rosterCsv(rows));
+    flash(`已导出「${event.title}」的 ${rows.length} 条出勤记录。`);
+  } catch {
+    flash('导出出勤记录失败，请刷新页面后重试。', true);
+  }
+}
+
 const actions = {
   apply: id => mutate('apply', [id], '报名已提交，请等待审核。'),
   approve: id => mutate('review', [id, 'approve'], row => row.status === 'confirmed'
@@ -145,6 +159,7 @@ const actions = {
   'check-in': id => mutate('checkIn', [id], '签到成功。'),
   'open-self-checkin': id => mutate('openSelfCheckIn', [id], '签到二维码已生成，有效期 10 分钟。'),
   'close-self-checkin': id => mutate('closeSelfCheckIn', [id], '自助签到已结束。'),
+  'export-roster': id => exportRoster(id),
   'clear-filters': () => {
     Object.assign(filters, { category: '', query: '' });
     render();
@@ -156,6 +171,12 @@ main.addEventListener('click', event => {
   if (category) {
     filters.category = category.dataset.category;
     render().then(() => main.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }));
+    return;
+  }
+  const state = event.target.closest('[data-roster-state]');
+  if (state) {
+    rosterView.state = state.dataset.rosterState;
+    render().then(() => main.querySelector('[data-roster-state][aria-pressed="true"]')?.focus({ preventScroll: true }));
     return;
   }
   const control = event.target.closest('[data-action]');
@@ -171,7 +192,7 @@ main.addEventListener('submit', event => {
     filters.query = fields.query;
     render().then(() => main.querySelector('#search input')?.focus({ preventScroll: true }));
   } else if (formId === 'roster-search') {
-    attendeeQuery = fields.query;
+    rosterView.query = fields.query;
     render().then(() => main.querySelector('#roster-search input')?.focus({ preventScroll: true }));
   } else if (formId === 'student-checkin') {
     mutate('selfCheckIn', [form.dataset.event, fields.code], '签到成功。', undefined,
@@ -187,7 +208,7 @@ main.addEventListener('submit', event => {
 
 main.addEventListener('change', event => {
   if (event.target.id !== 'checkin-event') return;
-  attendeeQuery = '';
+  rosterView = { state: 'all', query: '' };
   location.hash = href('attendance', event.target.value);
 });
 
@@ -205,7 +226,7 @@ document.querySelector('#reset').addEventListener('click', () => {
     try {
       await api.reset();
       Object.assign(filters, { category: '', query: '' });
-      attendeeQuery = '';
+      rosterView = { state: 'all', query: '' };
       actor = people[0];
       sessionStorage.removeItem('campus-demo-actor');
       const next = href('discover');
