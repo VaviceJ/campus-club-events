@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeRegistration, apply, cancel, checkIn, closeEvent, occupied, queue, review, saveEvent } from '../src/domain.js';
+import {
+  activeRegistration, apply, cancel, checkIn, closeEvent, closeSelfCheckIn, occupied,
+  openSelfCheckIn, queue, review, saveEvent, selfCheckIn,
+} from '../src/domain.js';
 import { createSeed, people } from '../src/seed.js';
 
 const now = new Date('2026-12-14T02:00:00Z').getTime();
@@ -67,4 +70,43 @@ test('拒绝重复申请、越权、无效日期、容量下调和活动开始�
   assert.throws(() => saveEvent(db, organizer, { ...sample, startsAt: 'bad' }, now), /有效时间/);
   assert.throws(() => saveEvent(db, organizer, { ...sample, id: 'print' }, now), /少于已确认/);
   assert.throws(() => cancel(db, lin, 'r1', Date.parse(db.events[0].startsAt)), /已开始/);
+});
+
+test('学生用有效签到码更新原有报名记录，与人工签到共用去重规则', () => {
+  const db = seed();
+  const { code } = openSelfCheckIn(db, staff, 'print', now);
+  assert.match(code, /^\d{6}$/);
+  const row = selfCheckIn(db, lin, 'print', code, now + 1000);
+  assert.equal(row, activeRegistration(db, 'print', lin.id));
+  assert.equal(row.checkedInAt, new Date(now + 1000).toISOString());
+  assert.throws(() => selfCheckIn(db, lin, 'print', code, now + 2000), /已签到/);
+  assert.throws(() => checkIn(db, staff, row.id, now + 2000), /已签到/);
+});
+
+test('自助签到校验角色、签到码与当前报名资格', () => {
+  const db = seed();
+  const draft = saveEvent(db, organizer, sample, now);
+  assert.throws(() => openSelfCheckIn(db, lin, 'print', now), /身份/);
+  assert.throws(() => openSelfCheckIn(db, staff, draft.id, now), /发布/);
+  const { code } = openSelfCheckIn(db, staff, 'print', now);
+  const film = openSelfCheckIn(db, staff, 'film', now);
+  assert.throws(() => selfCheckIn(db, staff, 'print', code, now), /身份/);
+  assert.throws(() => selfCheckIn(db, chen, 'print', '000000', now), /有误/);
+  assert.throws(() => selfCheckIn(db, tang, 'print', code, now), /已确认/);
+  assert.throws(() => selfCheckIn(db, lin, 'film', film.code, now), /已确认/);
+  cancel(db, lin, 'r1', now);
+  assert.throws(() => selfCheckIn(db, lin, 'print', code, now), /已确认/);
+  assert.equal(selfCheckIn(db, zhou, 'print', code, now).id, 'r3');
+});
+
+test('更换后的旧码、到期的码和已关闭的签到均无法使用', () => {
+  const db = seed();
+  const first = openSelfCheckIn(db, staff, 'print', now);
+  const second = openSelfCheckIn(db, staff, 'print', now + 1000);
+  assert.notEqual(first.code, second.code);
+  assert.throws(() => selfCheckIn(db, lin, 'print', first.code, now + 2000), /已更新/);
+  assert.throws(() => selfCheckIn(db, lin, 'print', second.code, second.expiresAt), /已经结束/);
+  closeSelfCheckIn(db, staff, 'print');
+  assert.throws(() => selfCheckIn(db, lin, 'print', second.code, now + 2000), /已经结束/);
+  assert.equal(activeRegistration(db, 'print', lin.id).checkedInAt, null);
 });

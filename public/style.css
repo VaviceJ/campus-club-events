@@ -127,6 +127,17 @@ textarea { resize: vertical; }
 .edit-form { max-width: 840px; }
 .checkin-toolbar { display: flex; flex-wrap: wrap; gap: 15px; justify-content: space-between; align-items: end; margin-bottom: 15px; }
 .checkin-toolbar select { max-width: min(420px, 75vw); }
+.self-checkin { margin-bottom: 22px; }
+.self-checkin .row-actions { margin-top: 14px; }
+.checkin-share { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.checkin-share > div:last-child { flex: 1 1 260px; }
+.checkin-qr { width: 176px; max-width: 100%; padding: 4px; background: #fff; border: 1px solid var(--line); }
+.checkin-qr svg { display: block; width: 100%; height: auto; }
+.checkin-code { margin-top: 10px; color: var(--muted); }
+.checkin-code strong { margin-left: 8px; color: var(--ink); font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+.checkin-form { max-width: 480px; }
+.checkin-form label { font-weight: 700; }
+.checkin-form input { display: block; width: 100%; margin-block: 12px; }
 .empty { padding: 35px 20px; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--paper); }
 .empty > span { font-size: 30px; color: var(--accent); }
 .empty h2 { font-size: 22px; margin-bottom: 6px; }

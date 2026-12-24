@@ -5,6 +5,8 @@ export const storageKey = 'campus-club-events:v1';
 const operations = {
   saveEvent: domain.saveEvent, closeEvent: domain.closeEvent, apply: domain.apply,
   review: domain.review, cancel: domain.cancel, checkIn: domain.checkIn,
+  openSelfCheckIn: domain.openSelfCheckIn, closeSelfCheckIn: domain.closeSelfCheckIn,
+  selfCheckIn: domain.selfCheckIn,
 };
 
 function readDatabase() {

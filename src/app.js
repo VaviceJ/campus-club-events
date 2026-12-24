@@ -1,6 +1,6 @@
 import { api, storageKey } from './api.js';
 import { people } from './seed.js';
-import { attendance } from './features/attendance.js';
+import { attendance, studentAttendance, studentCheckIn } from './features/attendance.js';
 import { detail, discover } from './features/discover.js';
 import { editEvent, management, reviewPage } from './features/manage.js';
 import { registrations } from './features/registrations.js';
@@ -16,13 +16,14 @@ let attendeeQuery = '';
 let actor = people.find(person => person.id === sessionStorage.getItem('campus-demo-actor')) ?? people[0];
 let renderCount = 0;
 let noticeTimer;
+let checkInExpiryTimer;
 let confirmation;
 let busy = false;
 
 function route() {
-  const [view = 'discover', id] = location.hash.slice(2).split('/');
+  const [view = 'discover', id, code] = location.hash.slice(2).split('/');
   try {
-    return { view: view || 'discover', id: id ? decodeURIComponent(id) : undefined };
+    return { view: view || 'discover', id: id ? decodeURIComponent(id) : undefined, code };
   } catch {
     return { view: 'missing' };
   }
@@ -36,6 +37,7 @@ function navigation(view) {
   const links = [
     nav('discover', ['discover', 'event'].includes(view), '发现活动', 'grid'),
     actor.role === 'student' ? nav('mine', view === 'mine', '我的报名', 'ticket') : '',
+    actor.role === 'student' ? nav('checkin', view === 'checkin', '活动签到', 'check') : '',
     actor.role === 'organizer' ? nav('manage', ['manage', 'review', 'edit'].includes(view), '活动管理', 'manage') : '',
     actor.role === 'staff' ? nav('attendance', view === 'attendance', '签到台', 'check') : '',
   ];
@@ -49,9 +51,9 @@ function navigation(view) {
   </div>`;
 }
 
-const allowed = { mine: 'student', manage: 'organizer', edit: 'organizer', review: 'organizer', attendance: 'staff' };
+const allowed = { mine: 'student', checkin: 'student', manage: 'organizer', edit: 'organizer', review: 'organizer', attendance: 'staff' };
 
-function page(db, view, id) {
+function page(db, view, id, code) {
   if (Object.hasOwn(allowed, view) && actor.role !== allowed[view]) {
     return empty('当前身份无法访问这个页面', '可在顶部切换演示身份。', '<a class="button primary" href="#/discover">浏览活动</a>');
   }
@@ -60,24 +62,28 @@ function page(db, view, id) {
     case 'discover': return discover(db, filters);
     case 'event': return detail(db, event, actor);
     case 'mine': return registrations(db, actor);
+    case 'checkin': return id ? studentCheckIn(db, actor, event, code) : studentAttendance(db, actor);
     case 'manage': return management(db);
     case 'review': return reviewPage(db, event);
     case 'edit':
       return id && (!event || event.status === 'closed')
         ? empty('无法编辑该活动', '请返回活动管理重新选择。') : editEvent(event);
-    case 'attendance': return attendance(db, id, attendeeQuery);
+    case 'attendance': return attendance(db, id, attendeeQuery, location.href);
     default: return empty('页面不存在', '请从活动列表继续。', '<a class="button primary" href="#/discover">浏览活动</a>');
   }
 }
 
 async function render({ navigate = false } = {}) {
   const request = ++renderCount;
-  const { view, id } = route();
+  const { view, id, code } = route();
+  clearTimeout(checkInExpiryTimer);
   if (!header.firstElementChild || navigate) header.innerHTML = navigation(view);
   try {
     const db = await api.snapshot();
     if (request !== renderCount) return;
-    main.innerHTML = page(db, view, id);
+    main.innerHTML = page(db, view, id, code);
+    const expiry = main.querySelector('[data-checkin-expires]')?.dataset.checkinExpires;
+    if (expiry) checkInExpiryTimer = setTimeout(render, Math.max(0, Number(expiry) - Date.now()));
   } catch {
     main.innerHTML = empty('无法读取演示数据', '请检查浏览器是否允许本地存储，或使用页面底部的重置按钮。');
   }
@@ -137,6 +143,8 @@ const actions = {
   'close-event': id => confirm('关闭报名？', '学生将无法提交新申请，现有报名仍可审核与签到。', () =>
     mutate('closeEvent', [id], '已关闭报名。')),
   'check-in': id => mutate('checkIn', [id], '签到成功。'),
+  'open-self-checkin': id => mutate('openSelfCheckIn', [id], '签到二维码已生成，有效期 10 分钟。'),
+  'close-self-checkin': id => mutate('closeSelfCheckIn', [id], '自助签到已结束。'),
   'clear-filters': () => {
     Object.assign(filters, { category: '', query: '' });
     render();
@@ -165,6 +173,9 @@ main.addEventListener('submit', event => {
   } else if (formId === 'roster-search') {
     attendeeQuery = fields.query;
     render().then(() => main.querySelector('#roster-search input')?.focus({ preventScroll: true }));
+  } else if (formId === 'student-checkin') {
+    mutate('selfCheckIn', [form.dataset.event, fields.code], '签到成功。', undefined,
+      message => { form.querySelector('#student-checkin-error').textContent = message; });
   } else if (formId === 'event-form') {
     const publish = event.submitter?.value === 'publish';
     mutate('saveEvent', [{ ...fields, publish }], row => publish ? '活动已发布。'
@@ -184,7 +195,7 @@ header.addEventListener('change', event => {
   if (event.target.id !== 'actor') return;
   actor = people.find(person => person.id === event.target.value) ?? people[0];
   sessionStorage.setItem('campus-demo-actor', actor.id);
-  const next = href(roleHome[actor.role]);
+  const next = route().view === 'checkin' && actor.role === 'student' ? location.hash : href(roleHome[actor.role]);
   if (location.hash === next) render({ navigate: true });
   else location.hash = next;
 });

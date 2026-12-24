@@ -72,6 +72,37 @@ try {
   await page.getByRole('link', { name: '周末版画工作坊' }).click();
   await visible(roster.filter({ hasText: '周予安' }).getByText(/已签到 ·/));
 
+  await as('staff');
+  await click('发起二维码签到');
+  await visible(page.getByRole('img', { name: '活动签到二维码' }));
+  const statistics = page.getByRole('region', { name: '签到统计' });
+  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '1', '1']);
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('link', { name: '打开学生签到页' }).click();
+  const student = await popup;
+  student.on('pageerror', error => errors.push(error.message));
+  await visible(student.getByRole('heading', { name: '当前身份暂无签到资格' }));
+  await student.getByLabel('演示身份').selectOption('chen');
+  const input = student.getByRole('textbox', { name: '签到码' });
+  await visible(input);
+  const code = await input.inputValue();
+  assert.match(code, /^\d{6}$/);
+  assert.equal(new URL(student.url()).hash, `#/checkin/print/${code}`);
+  await input.fill('000000');
+  await student.getByRole('button', { name: '确认签到' }).click();
+  await visible(student.getByRole('alert').getByText(/签到码有误/));
+  await student.getByRole('link', { name: '活动签到', exact: true }).click();
+  const studentPrint = student.locator('.result-row').filter({ hasText: '周末版画工作坊' });
+  await studentPrint.getByRole('link', { name: '去签到' }).click();
+  await input.fill(code);
+  await student.getByRole('button', { name: '确认签到' }).click();
+  await visible(student.getByRole('heading', { name: '已签到', exact: true }));
+  await visible(roster.filter({ hasText: '陈一诺' }).getByText('已签到', { exact: true }));
+  assert.deepEqual(await statistics.locator('strong').allTextContents(), ['2', '2', '0']);
+  await click('结束自助签到');
+  await visible(page.getByRole('button', { name: '发起二维码签到' }));
+  await student.close();
+
   await page.setViewportSize({ width: 390, height: 840 });
   await page.getByRole('link', { name: '发现活动' }).click();
   await visible(page.getByRole('heading', { name: '近期活动' }));
@@ -81,7 +112,7 @@ try {
   await visible(page.getByRole('status').getByText('演示数据已重置。'));
   assert.equal(await page.getByLabel('演示身份').inputValue(), 'lin');
   assert.deepEqual(errors, []);
-  console.log('浏览器脚本通过。验证发布、报名审核、候补递补、签到、持久化及移动端布局。');
+  console.log('浏览器脚本通过。验证发布、报名审核、候补递补、人工与自助签到、统计同步、持久化及移动端布局。');
 } finally {
   await browser?.close();
   server.close();
