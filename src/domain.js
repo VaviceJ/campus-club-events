@@ -1,0 +1,143 @@
+import { categories } from './seed.js';
+
+export function occupied(db, eventId) {
+  return db.registrations.filter(row => row.eventId === eventId && row.status === 'confirmed').length;
+}
+
+export function queue(db, eventId) {
+  return db.registrations.filter(row => row.eventId === eventId && row.status === 'waitlisted')
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function activeRegistration(db, eventId, studentId) {
+  return db.registrations.find(row => row.eventId === eventId && row.studentId === studentId
+    && !['cancelled', 'rejected'].includes(row.status));
+}
+
+export function eventAvailability(db, event, now = Date.now()) {
+  if (event.status === 'draft') return '草稿';
+  if (event.status === 'closed' || Date.parse(event.deadline) <= now) return '报名截止';
+  return occupied(db, event.id) >= event.capacity ? '可候补' : '报名中';
+}
+
+function requireRole(actor, role) {
+  if (actor?.role !== role) throw new Error('当前演示身份不能执行此操作。');
+}
+
+function getEvent(db, id) {
+  const event = db.events.find(item => item.id === id);
+  if (!event) throw new Error('活动不存在，请刷新后重试。');
+  return event;
+}
+
+function getRegistration(db, id) {
+  const row = db.registrations.find(item => item.id === id);
+  if (!row) throw new Error('报名记录不存在，请刷新后重试。');
+  return row;
+}
+
+function fillVacancies(db, event, now) {
+  if (event.status === 'draft' || Date.parse(event.startsAt) <= now) return [];
+  const available = Math.max(0, event.capacity - occupied(db, event.id));
+  const promoted = queue(db, event.id).slice(0, available);
+  for (const row of promoted) row.status = 'confirmed';
+  return promoted;
+}
+
+export function saveEvent(db, actor, data, now = Date.now()) {
+  requireRole(actor, 'organizer');
+  const existing = data.id ? getEvent(db, data.id) : undefined;
+  if (existing?.status === 'closed') throw new Error('已关闭的活动不能编辑。');
+  const { title, club, location, description } = Object.fromEntries(
+    ['title', 'club', 'location', 'description'].map(key => [key, String(data[key] ?? '').trim()]),
+  );
+  if (!title || !club || !location || !description) throw new Error('请填写标题、社团、地点和活动介绍。');
+  if (title.length > 50 || club.length > 30 || location.length > 60 || description.length > 800) {
+    throw new Error('活动信息超过字数限制。');
+  }
+  if (!Object.hasOwn(categories, data.category)) throw new Error('请选择有效的活动分类。');
+  const capacity = Number(data.capacity);
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 1000) throw new Error('名额必须是 1–1000 的整数。');
+  if (existing && capacity < occupied(db, existing.id)) throw new Error('名额不能少于已确认报名人数。');
+  const starts = Date.parse(data.startsAt);
+  const deadline = Date.parse(data.deadline);
+  if (!Number.isFinite(starts) || !Number.isFinite(deadline) || deadline >= starts) {
+    throw new Error('请选择有效时间，报名截止须早于活动开始。');
+  }
+  const status = existing?.status === 'published' || data.publish ? 'published' : 'draft';
+  if (status === 'published' && existing?.status !== 'published' && deadline <= now) {
+    throw new Error('发布时，报名截止时间须晚于当前时间。');
+  }
+  const values = {
+    title, club, location, description, capacity, category: data.category, status,
+    startsAt: new Date(starts).toISOString(), deadline: new Date(deadline).toISOString(),
+  };
+  if (existing) {
+    Object.assign(existing, values);
+    fillVacancies(db, existing, now);
+    return existing;
+  }
+  const event = { id: crypto.randomUUID(), ...values };
+  db.events.push(event);
+  return event;
+}
+
+export function closeEvent(db, actor, id) {
+  requireRole(actor, 'organizer');
+  const event = getEvent(db, id);
+  if (event.status !== 'published') throw new Error('只有已发布活动可以关闭报名。');
+  event.status = 'closed';
+  return event;
+}
+
+export function apply(db, actor, id, now = Date.now()) {
+  requireRole(actor, 'student');
+  const event = getEvent(db, id);
+  if (!['报名中', '可候补'].includes(eventAvailability(db, event, now))) throw new Error('该活动已停止接受报名。');
+  if (activeRegistration(db, id, actor.id)) throw new Error('你已经有一条有效的报名记录。');
+  const row = {
+    id: crypto.randomUUID(), eventId: id, studentId: actor.id, status: 'pending',
+    createdAt: new Date(now).toISOString(), checkedInAt: null,
+  };
+  db.registrations.push(row);
+  return row;
+}
+
+export function review(db, actor, id, decision, now = Date.now()) {
+  requireRole(actor, 'organizer');
+  const row = getRegistration(db, id);
+  const event = getEvent(db, row.eventId);
+  if (row.status !== 'pending') throw new Error('该记录已处理。');
+  if (decision === 'reject') {
+    row.status = 'rejected';
+  } else if (decision === 'approve') {
+    if (event.status === 'draft' || Date.parse(event.startsAt) <= now) throw new Error('该活动无法再审核报名。');
+    row.status = 'waitlisted';
+    fillVacancies(db, event, now);
+  } else {
+    throw new Error('无法识别的审核操作。');
+  }
+  return row;
+}
+
+export function cancel(db, actor, id, now = Date.now()) {
+  requireRole(actor, 'student');
+  const row = getRegistration(db, id);
+  if (row.studentId !== actor.id) throw new Error('只能取消自己的报名。');
+  if (!['confirmed', 'waitlisted', 'pending'].includes(row.status)) throw new Error('此记录无法再次取消。');
+  if (row.checkedInAt) throw new Error('已签到的报名不能取消。');
+  const event = getEvent(db, row.eventId);
+  if (Date.parse(event.startsAt) <= now) throw new Error('活动已开始，无法取消报名。');
+  const freedSeat = row.status === 'confirmed';
+  row.status = 'cancelled';
+  return freedSeat ? fillVacancies(db, event, now) : [];
+}
+
+export function checkIn(db, actor, id, now = Date.now()) {
+  requireRole(actor, 'staff');
+  const row = getRegistration(db, id);
+  if (row.status !== 'confirmed') throw new Error('只有已确认报名的同学可以签到。');
+  if (row.checkedInAt) throw new Error('该同学已签到。');
+  row.checkedInAt = new Date(now).toISOString();
+  return row;
+}

@@ -1,0 +1,218 @@
+import { api, storageKey } from './api.js';
+import { people } from './seed.js';
+import { attendance } from './features/attendance.js';
+import { detail, discover } from './features/discover.js';
+import { editEvent, management, reviewPage } from './features/manage.js';
+import { registrations } from './features/registrations.js';
+import { empty, href, icon, option, studentName } from './ui.js';
+
+const header = document.querySelector('#header');
+const main = document.querySelector('main');
+const notice = document.querySelector('#notice');
+const dialog = document.querySelector('#dialog');
+const roleHome = { student: 'discover', organizer: 'manage', staff: 'attendance' };
+const filters = { category: '', query: '' };
+let attendeeQuery = '';
+let actor = people.find(person => person.id === sessionStorage.getItem('campus-demo-actor')) ?? people[0];
+let renderCount = 0;
+let noticeTimer;
+let confirmation;
+let busy = false;
+
+function route() {
+  const [view = 'discover', id] = location.hash.slice(2).split('/');
+  try {
+    return { view: view || 'discover', id: id ? decodeURIComponent(id) : undefined };
+  } catch {
+    return { view: 'missing' };
+  }
+}
+
+function nav(view, current, label, name) {
+  return `<a href="${href(view)}"${current ? ' aria-current="page"' : ''}>${icon(name)}${label}</a>`;
+}
+
+function navigation(view) {
+  const links = [
+    nav('discover', ['discover', 'event'].includes(view), '发现活动', 'grid'),
+    actor.role === 'student' ? nav('mine', view === 'mine', '我的报名', 'ticket') : '',
+    actor.role === 'organizer' ? nav('manage', ['manage', 'review', 'edit'].includes(view), '活动管理', 'manage') : '',
+    actor.role === 'staff' ? nav('attendance', view === 'attendance', '签到台', 'check') : '',
+  ];
+  return `<div class="shell header-inner">
+    <a class="brand" href="#/discover"><span>校集<span class="brand-dot" aria-hidden="true">.</span></span><small>校园社团活动</small></a>
+    <nav aria-label="主导航">${links.join('')}</nav>
+    <label class="identity"><span>演示身份</span><select id="actor" aria-label="演示身份">
+      <optgroup label="学生">${people.filter(person => person.role === 'student').map(person => option(person.id, person.name, actor.id)).join('')}</optgroup>
+      <optgroup label="管理端">${people.filter(person => person.role !== 'student').map(person => option(person.id, person.name, actor.id)).join('')}</optgroup>
+    </select></label>
+  </div>`;
+}
+
+const allowed = { mine: 'student', manage: 'organizer', edit: 'organizer', review: 'organizer', attendance: 'staff' };
+
+function page(db, view, id) {
+  if (Object.hasOwn(allowed, view) && actor.role !== allowed[view]) {
+    return empty('当前身份无法访问这个页面', '可在顶部切换演示身份。', '<a class="button primary" href="#/discover">浏览活动</a>');
+  }
+  const event = db.events.find(item => item.id === id);
+  switch (view) {
+    case 'discover': return discover(db, filters);
+    case 'event': return detail(db, event, actor);
+    case 'mine': return registrations(db, actor);
+    case 'manage': return management(db);
+    case 'review': return reviewPage(db, event);
+    case 'edit':
+      return id && (!event || event.status === 'closed')
+        ? empty('无法编辑该活动', '请返回活动管理重新选择。') : editEvent(event);
+    case 'attendance': return attendance(db, id, attendeeQuery);
+    default: return empty('页面不存在', '请从活动列表继续。', '<a class="button primary" href="#/discover">浏览活动</a>');
+  }
+}
+
+async function render({ navigate = false } = {}) {
+  const request = ++renderCount;
+  const { view, id } = route();
+  if (!header.firstElementChild || navigate) header.innerHTML = navigation(view);
+  try {
+    const db = await api.snapshot();
+    if (request !== renderCount) return;
+    main.innerHTML = page(db, view, id);
+  } catch {
+    main.innerHTML = empty('无法读取演示数据', '请检查浏览器是否允许本地存储，或使用页面底部的重置按钮。');
+  }
+  if (!navigate) return;
+  main.focus({ preventScroll: true });
+  if (view === 'discover' && id === 'list') document.querySelector('#event-list')?.scrollIntoView();
+  else window.scrollTo(0, 0);
+}
+
+function flash(message, error = false) {
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  notice.classList.toggle('error', error);
+  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 5500);
+}
+
+async function mutate(action, args, success, after, onError = message => flash(message, true)) {
+  if (busy) return;
+  busy = true;
+  try {
+    const result = await api.perform(action, actor.id, ...args);
+    flash(typeof success === 'function' ? success(result) : success);
+    if (after) after(result);
+    else await render();
+  } catch (error) {
+    onError(error.message);
+  } finally {
+    busy = false;
+  }
+}
+
+function confirm(title, copy, callback) {
+  dialog.innerHTML = `<form method="dialog"><h2 id="dialog-title"></h2><p></p>
+    <div class="row-actions"><button type="submit" class="button secondary" value="dismiss" autofocus>返回</button>
+    <button type="submit" class="button primary" value="confirm">确认</button></div></form>`;
+  dialog.querySelector('h2').textContent = title;
+  dialog.querySelector('p').textContent = copy;
+  confirmation = callback;
+  dialog.returnValue = 'dismiss';
+  dialog.showModal();
+}
+
+dialog.addEventListener('close', () => {
+  const callback = confirmation;
+  confirmation = undefined;
+  if (dialog.returnValue === 'confirm') callback?.();
+});
+
+const actions = {
+  apply: id => mutate('apply', [id], '报名已提交，请等待审核。'),
+  approve: id => mutate('review', [id, 'approve'], row => row.status === 'confirmed'
+    ? '审核通过，已确认名额。' : '审核通过，已加入候补。'),
+  reject: id => confirm('拒绝报名？', '学生将在报名页看到审核结果。', () =>
+    mutate('review', [id, 'reject'], '已拒绝本次报名。')),
+  cancel: id => confirm('取消报名？', '已确认报名取消后，空出的名额将自动分配给符合条件的候补学生。', () =>
+    mutate('cancel', [id], promoted => promoted.length ? `已取消报名，${studentName(promoted[0].studentId)}等 ${promoted.length} 人补位。` : '已取消报名。')),
+  'close-event': id => confirm('关闭报名？', '学生将无法提交新申请，现有报名仍可审核与签到。', () =>
+    mutate('closeEvent', [id], '已关闭报名。')),
+  'check-in': id => mutate('checkIn', [id], '签到成功。'),
+  'clear-filters': () => {
+    Object.assign(filters, { category: '', query: '' });
+    render();
+  },
+};
+
+main.addEventListener('click', event => {
+  const category = event.target.closest('[data-category]');
+  if (category) {
+    filters.category = category.dataset.category;
+    render().then(() => main.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }));
+    return;
+  }
+  const control = event.target.closest('[data-action]');
+  if (control && Object.hasOwn(actions, control.dataset.action)) actions[control.dataset.action](control.dataset.id);
+});
+
+main.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  const formId = form.getAttribute('id');
+  const fields = Object.fromEntries(new FormData(form));
+  if (formId === 'search') {
+    filters.query = fields.query;
+    render().then(() => main.querySelector('#search input')?.focus({ preventScroll: true }));
+  } else if (formId === 'roster-search') {
+    attendeeQuery = fields.query;
+    render().then(() => main.querySelector('#roster-search input')?.focus({ preventScroll: true }));
+  } else if (formId === 'event-form') {
+    const publish = event.submitter?.value === 'publish';
+    mutate('saveEvent', [{ ...fields, publish }], row => publish ? '活动已发布。'
+      : (row.status === 'draft' ? '草稿已保存。' : '活动已更新。'),
+    row => { location.hash = href('review', row.id); },
+    message => { form.querySelector('#event-error').textContent = message; });
+  }
+});
+
+main.addEventListener('change', event => {
+  if (event.target.id !== 'checkin-event') return;
+  attendeeQuery = '';
+  location.hash = href('attendance', event.target.value);
+});
+
+header.addEventListener('change', event => {
+  if (event.target.id !== 'actor') return;
+  actor = people.find(person => person.id === event.target.value) ?? people[0];
+  sessionStorage.setItem('campus-demo-actor', actor.id);
+  const next = href(roleHome[actor.role]);
+  if (location.hash === next) render({ navigate: true });
+  else location.hash = next;
+});
+
+document.querySelector('#reset').addEventListener('click', () => {
+  confirm('重置演示数据？', '当前浏览器里创建的活动和报名记录会恢复为初始样例。', async () => {
+    try {
+      await api.reset();
+      Object.assign(filters, { category: '', query: '' });
+      attendeeQuery = '';
+      actor = people[0];
+      sessionStorage.removeItem('campus-demo-actor');
+      const next = href('discover');
+      if (location.hash === next) await render({ navigate: true });
+      else location.hash = next;
+      flash('演示数据已重置。');
+    } catch {
+      flash('无法重置数据，请确认浏览器允许本地存储。', true);
+    }
+  });
+});
+
+window.addEventListener('hashchange', () => {
+  // 原生跳转链接给键盘用户使用，不当作 SPA 路由处理。
+  if (location.hash === '#main-content') return;
+  render({ navigate: true });
+});
+window.addEventListener('storage', event => {
+  if (event.key === storageKey && route().view !== 'edit') render();
+});
+render({ navigate: true });

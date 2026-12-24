@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { activeRegistration, apply, cancel, checkIn, closeEvent, occupied, queue, review, saveEvent } from '../src/domain.js';
+import { createSeed, people } from '../src/seed.js';
+
+const now = new Date('2026-12-14T02:00:00Z').getTime();
+const [lin, chen, zhou, tang, organizer, staff] = people;
+const seed = () => createSeed(new Date(now));
+const sample = {
+  title: '纸艺体验', club: '手工社', location: '活动中心', description: '带走自己的作品。',
+  capacity: 1, category: 'workshop', startsAt: '2026-12-19T06:00:00Z', deadline: '2026-12-18T06:00:00Z',
+};
+
+test('草稿发布后可以报名，通过审核后可签到', () => {
+  const db = seed();
+  const event = saveEvent(db, organizer, sample, now);
+  assert.equal(event.status, 'draft');
+  assert.throws(() => apply(db, lin, event.id, now), /停止接受/);
+  saveEvent(db, organizer, { ...sample, id: event.id, publish: true }, now);
+  const row = apply(db, lin, event.id, now);
+  assert.equal(row.status, 'pending');
+  assert.throws(() => checkIn(db, staff, row.id, now), /已确认/);
+  assert.equal(review(db, organizer, row.id, 'approve', now).status, 'confirmed');
+  assert.equal(checkIn(db, staff, row.id, now).checkedInAt, new Date(now).toISOString());
+  assert.throws(() => checkIn(db, staff, row.id, now), /已签到/);
+  assert.throws(() => cancel(db, lin, row.id, now), /已签到/);
+});
+
+test('候补按申请顺序补位，已取消报名失去签到资格', () => {
+  const db = seed();
+  assert.deepEqual(queue(db, 'print').map(row => row.studentId), [zhou.id, tang.id]);
+  assert.deepEqual(cancel(db, lin, 'r1', now).map(row => row.studentId), [zhou.id]);
+  assert.equal(occupied(db, 'print'), 2);
+  assert.equal(activeRegistration(db, 'print', zhou.id).status, 'confirmed');
+  assert.equal(activeRegistration(db, 'print', tang.id).status, 'waitlisted');
+  assert.throws(() => checkIn(db, staff, 'r1', now), /已确认/);
+  assert.throws(() => cancel(db, lin, 'r1', now), /无法再次/);
+});
+
+test('满额时审核通过进入候补，尚未审核不会被递补', () => {
+  const db = seed();
+  const event = saveEvent(db, organizer, { ...sample, publish: true }, now);
+  const first = apply(db, lin, event.id, now);
+  const unreviewed = apply(db, chen, event.id, now + 1000);
+  const last = apply(db, zhou, event.id, now + 2000);
+  review(db, organizer, first.id, 'approve', now);
+  assert.equal(review(db, organizer, last.id, 'approve', now).status, 'waitlisted');
+  cancel(db, lin, first.id, now);
+  assert.equal(last.status, 'confirmed');
+  assert.equal(unreviewed.status, 'pending');
+  assert.equal(occupied(db, event.id), 1);
+});
+
+test('关闭报名挡住新申请，现有候补仍可递补', () => {
+  const db = seed();
+  closeEvent(db, organizer, 'print');
+  assert.throws(() => apply(db, lin, 'print', now), /停止接受/);
+  assert.equal(cancel(db, lin, 'r1', now)[0].studentId, zhou.id);
+});
+
+test('拒绝重复申请、越权、无效日期、容量下调和活动开始后取消', () => {
+  const db = seed();
+  assert.throws(() => apply(db, lin, 'print', now), /有效的报名/);
+  assert.throws(() => cancel(db, chen, 'r1', now), /自己的报名/);
+  assert.throws(() => review(db, staff, 'r5', 'approve', now), /身份/);
+  assert.throws(() => review(db, organizer, 'r1', 'approve', now), /已处理/);
+  assert.throws(() => saveEvent(db, organizer, { ...sample, startsAt: 'bad' }, now), /有效时间/);
+  assert.throws(() => saveEvent(db, organizer, { ...sample, id: 'print' }, now), /少于已确认/);
+  assert.throws(() => cancel(db, lin, 'r1', Date.parse(db.events[0].startsAt)), /已开始/);
+});
