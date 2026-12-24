@@ -11,8 +11,9 @@ const main = document.querySelector('main');
 const notice = document.querySelector('#notice');
 const dialog = document.querySelector('#dialog');
 const roleHome = { student: 'discover', organizer: 'manage', staff: 'attendance' };
-const filters = { category: '', query: '' };
+const filters = { category: '', query: '', time: '', availability: '' };
 let attendeeQuery = '';
+let registrationFilter = '';
 let actor = people.find(person => person.id === sessionStorage.getItem('campus-demo-actor')) ?? people[0];
 let renderCount = 0;
 let noticeTimer;
@@ -59,7 +60,7 @@ function page(db, view, id) {
   switch (view) {
     case 'discover': return discover(db, filters);
     case 'event': return detail(db, event, actor);
-    case 'mine': return registrations(db, actor);
+    case 'mine': return registrations(db, actor, registrationFilter);
     case 'manage': return management(db);
     case 'review': return reviewPage(db, event);
     case 'edit':
@@ -128,6 +129,7 @@ dialog.addEventListener('close', () => {
 
 const actions = {
   apply: id => mutate('apply', [id], '报名已提交，请等待审核。'),
+  reapply: id => mutate('apply', [id], '报名已重新提交，请等待审核。'),
   approve: id => mutate('review', [id, 'approve'], row => row.status === 'confirmed'
     ? '审核通过，已确认名额。' : '审核通过，已加入候补。'),
   reject: id => confirm('拒绝报名？', '学生将在报名页看到审核结果。', () =>
@@ -138,16 +140,27 @@ const actions = {
     mutate('closeEvent', [id], '已关闭报名。')),
   'check-in': id => mutate('checkIn', [id], '签到成功。'),
   'clear-filters': () => {
-    Object.assign(filters, { category: '', query: '' });
+    Object.assign(filters, { category: '', query: '', time: '', availability: '' });
+    render();
+  },
+  'clear-mine-filter': () => {
+    registrationFilter = '';
+    render();
+  },
+  'clear-attendee-query': () => {
+    attendeeQuery = '';
     render();
   },
 };
 
 main.addEventListener('click', event => {
-  const category = event.target.closest('[data-category]');
-  if (category) {
-    filters.category = category.dataset.category;
-    render().then(() => main.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }));
+  const pill = event.target.closest('[data-filter]');
+  if (pill) {
+    const { filter, value } = pill.dataset;
+    if (filter === 'mine') registrationFilter = value;
+    else filters[filter] = value;
+    render().then(() => [...main.querySelectorAll(`[data-filter="${filter}"]`)]
+      .find(button => button.dataset.value === value)?.focus({ preventScroll: true }));
     return;
   }
   const control = event.target.closest('[data-action]');
@@ -184,6 +197,7 @@ header.addEventListener('change', event => {
   if (event.target.id !== 'actor') return;
   actor = people.find(person => person.id === event.target.value) ?? people[0];
   sessionStorage.setItem('campus-demo-actor', actor.id);
+  registrationFilter = '';
   const next = href(roleHome[actor.role]);
   if (location.hash === next) render({ navigate: true });
   else location.hash = next;
@@ -193,8 +207,9 @@ document.querySelector('#reset').addEventListener('click', () => {
   confirm('重置演示数据？', '当前浏览器里创建的活动和报名记录会恢复为初始样例。', async () => {
     try {
       await api.reset();
-      Object.assign(filters, { category: '', query: '' });
+      Object.assign(filters, { category: '', query: '', time: '', availability: '' });
       attendeeQuery = '';
+      registrationFilter = '';
       actor = people[0];
       sessionStorage.removeItem('campus-demo-actor');
       const next = href('discover');

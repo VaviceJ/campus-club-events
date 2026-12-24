@@ -1,6 +1,9 @@
-import { activeRegistration, eventAvailability, occupied, queue } from '../domain.js';
+import { activeRegistration, eventAvailability, filterEvents, occupied, queue } from '../domain.js';
 import { categories } from '../seed.js';
-import { badge, button, empty, esc, formatDate, heading, href, icon, rowStatus } from '../ui.js';
+import { badge, button, empty, esc, formatDate, heading, href, icon, pillGroup, rowStatus } from '../ui.js';
+
+const timeOptions = [['', '全部时间'], ['week', '7 天内'], ['month', '30 天内']];
+const availabilityOptions = [['', '全部状态'], ['报名中', '报名中'], ['可候补', '可候补'], ['报名截止', '报名截止']];
 
 function availabilityBadge(db, event) {
   const label = eventAvailability(db, event);
@@ -37,11 +40,9 @@ function card(db, event) {
 }
 
 export function discover(db, filters) {
-  const matching = db.events.filter(event => event.status !== 'draft')
-    .filter(event => !filters.category || event.category === filters.category)
-    .filter(event => !filters.query || [event.title, event.club, event.location].join(' ').toLowerCase()
-      .includes(filters.query.trim().toLowerCase()))
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const matching = filterEvents(db, filters);
+  const categoryOptions = [['', '全部活动'], ...Object.entries(categories).map(([id, category]) => [id, category.label])];
+  const hasFilters = Boolean(filters.category || filters.query?.trim() || filters.time || filters.availability);
   return `<section class="hero" aria-labelledby="discover-title">
     <div class="hero-content">
       <h1 id="discover-title">校园活动<span>日历</span></h1>
@@ -55,9 +56,10 @@ export function discover(db, filters) {
   <section class="event-section" id="event-list" aria-labelledby="event-list-title">
     <div class="section-title"><h2 id="event-list-title">近期活动</h2><span>${matching.length} 场活动</span></div>
     <div class="filters">
-      <div class="pills" aria-label="活动分类">
-        ${[['', '全部活动'], ...Object.entries(categories).map(([id, category]) => [id, category.label])]
-          .map(([id, label]) => `<button type="button" class="pill" data-category="${id}" aria-pressed="${filters.category === id}">${label}</button>`).join('')}
+      <div class="filter-groups">
+        ${pillGroup('分类', 'category', categoryOptions, filters.category ?? '')}
+        ${pillGroup('时间', 'time', timeOptions, filters.time ?? '')}
+        ${pillGroup('报名状态', 'availability', availabilityOptions, filters.availability ?? '')}
       </div>
       <form id="search" class="search">${icon('search')}
         <input name="query" aria-label="搜索活动" placeholder="搜索活动或社团" value="${esc(filters.query)}">
@@ -65,7 +67,8 @@ export function discover(db, filters) {
       </form>
     </div>
     ${matching.length ? `<div class="card-grid">${matching.map(event => card(db, event)).join('')}</div>`
-      : empty('没有匹配的活动', '换个关键词，或查看其他分类。', button('清除筛选', 'clear-filters', ''))}
+      : empty('没有匹配的活动', hasFilters ? '试试调整时间、报名状态或关键词，或清除全部筛选。' : '活动正在筹备中，稍后再来看看。',
+        hasFilters ? button('清除全部筛选', 'clear-filters', '') : '')}
   </section>`;
 }
 
@@ -76,6 +79,12 @@ export function detail(db, event, actor) {
   const row = activeRegistration(db, event.id, actor.id);
   const label = eventAvailability(db, event);
   const canApply = actor.role === 'student' && !row && ['报名中', '可候补'].includes(label);
+  const past = actor.role === 'student'
+    ? db.registrations.filter(item => item.eventId === event.id && item.studentId === actor.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+    : undefined;
+  const retryHint = canApply && past && ['cancelled', 'rejected'].includes(past.status)
+    ? `上次报名${past.status === 'cancelled' ? '已取消' : '未通过'}，可以重新提交。` : '';
   const waiting = row?.status === 'waitlisted' ? queue(db, event.id).findIndex(item => item.id === row.id) + 1 : 0;
   return `<a class="back-link" href="#/discover">返回活动列表</a>
   ${heading(event.title, event.club)}
@@ -94,7 +103,7 @@ export function detail(db, event, actor) {
       ${row ? `<p>我的报名 ${rowStatus(row)}${waiting ? ` · 候补第 ${waiting} 位` : ''}</p>
         <a class="button secondary" href="#/mine">查看我的报名</a>` : ''}
       ${canApply ? `${button(label === '可候补' ? '申请候补' : '提交报名', 'apply', event.id, 'primary')}
-        <p class="hint">提交后由社团组织者审核。${label === '可候补' ? '通过审核后进入候补队列。' : ''}</p>` : ''}
+        <p class="hint">提交后由社团组织者审核。${label === '可候补' ? '通过审核后进入候补队列。' : ''}${retryHint}</p>` : ''}
       ${actor.role !== 'student' ? '<p class="hint">可切换到学生身份体验报名。</p>' : ''}
     </aside>
   </div>`;

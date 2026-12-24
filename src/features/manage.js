@@ -12,7 +12,8 @@ export function management(db) {
       <div class="panel stat"><span>已发布活动</span><strong>${published}</strong></div>
       <div class="panel stat"><span>待审核报名</span><strong>${pending}</strong></div>
     </div>
-    <div class="stack">${db.events.map(event => {
+    <div class="section-title"><h2>活动列表</h2><span>共 ${db.events.length} 场</span></div>
+    ${db.events.length ? `<div class="stack">${db.events.map(event => {
       const awaiting = db.registrations.filter(row => row.eventId === event.id && row.status === 'pending').length;
       return `<article class="panel result-row"><div>
         <a class="result-title" href="${href('review', event.id)}">${esc(event.title)}</a>
@@ -20,7 +21,8 @@ export function management(db) {
       </div><div class="row-actions">${badge(eventAvailability(db, event))}${awaiting ? badge(awaiting + ' 待审核', 'amber') : ''}
         <a class="button secondary" href="${href('review', event.id)}">管理报名</a>
       </div></article>`;
-    }).join('')}</div>`;
+    }).join('')}</div>`
+      : empty('还没有活动', '点击右上角“创建活动”，保存草稿或直接发布。', '<a class="button primary" href="#/edit">创建活动</a>')}`;
 }
 
 export function editEvent(event) {
@@ -68,7 +70,7 @@ export function reviewPage(db, event) {
       <div class="panel stat"><span>候补</span><strong>${waitlist.length}</strong></div>
       <div class="panel stat"><span>已签到</span><strong>${checkedIn}</strong></div>
     </div>
-    <div class="section-title"><h2>报名名单</h2>${badge(eventAvailability(db, event))}</div>
+    <div class="section-title"><h2>报名名单</h2><span>共 ${rows.length} 条</span>${badge(eventAvailability(db, event))}</div>
     ${rows.length ? `<div class="stack">${rows.map(row => `
       <article class="panel result-row" data-registration="${esc(row.id)}"><div>
         <strong>${esc(studentName(row.studentId))}</strong>

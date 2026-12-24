@@ -60,7 +60,12 @@ main { min-height: 60vh; padding-block: 30px 48px; }
 .section-title { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-block: 0 14px; }
 .section-title h2 { font: 750 30px/1.2 var(--display); }
 .section-title > span:not(.badge) { font-size: 14px; color: var(--muted); }
-.filters { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-block: 12px 22px; }
+.filters { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px; margin-block: 12px 22px; }
+.filter-groups { display: grid; gap: 7px; min-width: 0; }
+.filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.filter-label { min-width: 4.2em; color: var(--muted); font-size: 13px; font-weight: 650; }
+.list-filters { align-items: center; justify-content: flex-start; }
+.result-count { color: var(--muted); font-size: 14px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill { padding: 7px 12px; border-radius: 4px; background: transparent; border: 1px solid transparent; color: var(--muted); font-weight: 650; font-size: 14px; }
 .pill:hover { border-color: var(--line); }
@@ -111,6 +116,7 @@ main { min-height: 60vh; padding-block: 30px 48px; }
 .result-title { font-size: 17px; font-weight: 750; }
 .result-title:hover { text-decoration: underline; }
 .result-row p { margin-top: 4px; color: var(--muted); font-size: 14px; }
+.result-row .next-step { color: #4b443d; }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .result-row .row-actions { flex-shrink: 0; }
 .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
@@ -159,6 +165,8 @@ dialog .row-actions { justify-content: end; }
   .hero-copy { margin-block: 9px 11px; }
   .hero-break { display: none; }
   .event-section { padding-top: 16px; }
+  .filters .filter-groups { width: 100%; }
+  .filters .filter-label { min-width: 0; }
   .filters .pills { gap: 4px; }
   .filters .pill { padding-inline: 8px; }
   .filters .search { width: 100%; }
