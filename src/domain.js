@@ -145,6 +145,24 @@ function recordCheckIn(row, now) {
   return row;
 }
 
+// 签到名单只由已确认报名推导，筛选不改变记录本身。
+export const rosterStates = { all: '全部', present: '已签到', absent: '未签到' };
+
+export function attendanceRows(db, eventId, state = 'all') {
+  return db.registrations
+    .filter(row => row.eventId === eventId && row.status === 'confirmed')
+    .filter(row => state === 'present' ? Boolean(row.checkedInAt) : state === 'absent' ? !row.checkedInAt : true)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function attendanceSummary(rows) {
+  const present = rows.filter(row => row.checkedInAt).length;
+  return {
+    expected: rows.length, present, absent: rows.length - present,
+    rate: rows.length ? Math.round((present / rows.length) * 100) : 0,
+  };
+}
+
 const selfCheckInDuration = 10 * 60_000;
 
 export function activeSelfCheckIn(event, now = Date.now()) {
