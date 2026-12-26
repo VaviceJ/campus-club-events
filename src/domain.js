@@ -137,8 +137,11 @@ export function cancel(db, actor, id, now = Date.now()) {
 
 export function checkIn(db, actor, id, now = Date.now()) {
   requireRole(actor, 'staff');
-  const row = getRegistration(db, id);
-  if (row.status !== 'confirmed') throw new Error('只有已确认报名的同学可以签到。');
+  return recordCheckIn(getRegistration(db, id), now);
+}
+
+function recordCheckIn(row, now) {
+  if (row?.status !== 'confirmed') throw new Error('只有已确认报名的同学可以签到。');
   if (row.checkedInAt) throw new Error('该同学已签到。');
   row.checkedInAt = new Date(now).toISOString();
   return row;
@@ -156,4 +159,40 @@ export function attendanceHistory(db, studentId, eventId, now = Date.now()) {
   const attended = confirmed.filter(row => row.checkedInAt).length;
   return { records, attended, missed: confirmed.length - attended, cancelled: records.length - confirmed.length,
     rate: confirmed.length ? Math.round(1000 * attended / confirmed.length) / 10 : null };
+}
+
+const selfCheckInDuration = 10 * 60_000;
+
+export function activeSelfCheckIn(event, now = Date.now()) {
+  const session = event?.selfCheckIn;
+  return session?.expiresAt > now ? session : undefined;
+}
+
+export function openSelfCheckIn(db, actor, eventId, now = Date.now()) {
+  requireRole(actor, 'staff');
+  const event = getEvent(db, eventId);
+  if (event.status === 'draft') throw new Error('活动发布后才能发起签到。');
+  const random = new Uint32Array(1);
+  let code;
+  do {
+    crypto.getRandomValues(random);
+    code = String(100_000 + random[0] % 900_000);
+  } while (code === event.selfCheckIn?.code);
+  event.selfCheckIn = { code, expiresAt: now + selfCheckInDuration };
+  return event.selfCheckIn;
+}
+
+export function closeSelfCheckIn(db, actor, eventId) {
+  requireRole(actor, 'staff');
+  const event = getEvent(db, eventId);
+  delete event.selfCheckIn;
+}
+
+export function selfCheckIn(db, actor, eventId, code, now = Date.now()) {
+  requireRole(actor, 'student');
+  const event = getEvent(db, eventId);
+  const session = activeSelfCheckIn(event, now);
+  if (!session) throw new Error('自助签到尚未开启或已经结束。');
+  if (String(code ?? '').trim() !== session.code) throw new Error('签到码有误或已更新，请核对后重试。');
+  return recordCheckIn(activeRegistration(db, eventId, actor.id), now);
 }
