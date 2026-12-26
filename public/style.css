@@ -205,3 +205,9 @@ dialog .row-actions { justify-content: end; }
 #reject-form textarea { display: block; width: 100%; margin: 8px 0 16px; resize: vertical; }
 #reject-form [role="alert"] { color: var(--accent); }
 .student-detail .row-actions { flex-wrap: wrap; }
+
+.promotion-history ol { list-style: none; padding: 0 20px; }
+.promotion-history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 0; }
+.promotion-history li + li { border-top: 1px solid var(--line); }
+.promotion-history strong { color: var(--accent); }
+.promotion-history p, .promotion-history time { color: var(--muted); font-size: 14px; }

@@ -132,3 +132,24 @@ test('更换后的旧码、到期的码和已关闭的签到均无法使用', ()
   assert.throws(() => selfCheckIn(db, lin, 'print', second.code, now + 2000), /已经结束/);
   assert.equal(activeRegistration(db, 'print', lin.id).checkedInAt, null);
 });
+
+test('扩容按原顺位记录多人递补，后续取消仍保留记录', () => {
+  const db = seed();
+  const event = db.events.find(item => item.id === 'print');
+  const waiting = queue(db, event.id);
+  saveEvent(db, organizer, { ...event, capacity: 4 }, now);
+  assert.deepEqual(waiting.map(row => row.promotion), [1, 2].map(rank =>
+    ({ reason: 'expansion', rank, at: new Date(now).toISOString() })));
+  cancel(db, zhou, 'r3', now + 1000);
+  assert.equal(waiting[0].promotion.rank, 1);
+  assert.equal(db.registrations.filter(row => row.promotion).length, 2);
+});
+
+test('直接审核不记递补，取消释放名额只记录一次', () => {
+  const db = seed();
+  assert.equal(review(db, organizer, 'r5', 'approve', now).promotion, undefined);
+  cancel(db, lin, 'r1', now);
+  assert.throws(() => cancel(db, lin, 'r1', now), /无法再次/);
+  assert.deepEqual(db.registrations.filter(row => row.promotion).map(row => [row.studentId, row.promotion]),
+    [['zhou', { reason: 'cancellation', rank: 1, at: new Date(now).toISOString() }]]);
+});

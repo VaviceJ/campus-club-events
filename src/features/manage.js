@@ -56,6 +56,19 @@ const profile = id => people.find(person => person.id === id) ?? {};
 const decisions = row => row.status === 'pending'
   ? button('拒绝', 'reject', row.id) + button('通过', 'approve', row.id, 'primary') : '';
 
+function promotionHistory(rows) {
+  const history = rows.filter(row => row.promotion)
+    .sort((a, b) => b.promotion.at.localeCompare(a.promotion.at) || a.promotion.rank - b.promotion.rank);
+  return `<section class="promotion-history" aria-label="自动递补记录">
+    <div class="section-title"><h2>自动递补记录</h2><span>共 ${history.length} 条</span></div>
+    ${history.length ? `<ol class="panel">${history.map(({ studentId, promotion }) => `
+      <li><div><strong>${esc(studentName(studentId))}</strong> · 候补第 ${promotion.rank} 位递补成功
+        <p>${promotion.reason === 'expansion' ? '活动增加名额' : '已确认学生取消报名'}</p></div>
+        <time datetime="${esc(promotion.at)}">${formatDate(promotion.at)}</time></li>`).join('')}</ol>`
+      : '<p class="hint">暂无递补记录。确认报名取消或活动扩容后，成功补位的学生会显示在这里。</p>'}
+  </section>`;
+}
+
 export function reviewPage(db, event, { status = 'all', query = '' } = {}) {
   if (!event) return empty('找不到这个活动', '请从活动管理列表重新选择。');
   const rows = db.registrations.filter(row => row.eventId === event.id);
@@ -97,7 +110,8 @@ export function reviewPage(db, event, { status = 'all', query = '' } = {}) {
           : (row.status === 'waitlisted' ? `候补第 ${waitlist.indexOf(row) + 1} 位 · ` : '') + formatDate(row.createdAt)}</p>
       </div><div class="row-actions">${rowStatus(row)}${button('查看详情', 'profile', row.id)}${decisions(row)}</div></article>`).join('')}</div>
     <div id="review-empty" hidden>${!rows.length ? empty('暂无报名', '学生提交报名后会出现在这里。')
-      : empty('没有符合条件的报名', '请切换状态或清空搜索框。')}</div>`;
+      : empty('没有符合条件的报名', '请切换状态或清空搜索框。')}</div>
+    ${promotionHistory(rows)}`;
 }
 
 export function reviewDetail(db, eventId, id) {

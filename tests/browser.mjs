@@ -112,6 +112,14 @@ try {
   await click('结束自助签到');
   await visible(page.getByRole('button', { name: '发起二维码签到' }));
   await student.close();
+  await as('organizer');
+  await page.getByRole('link', { name: '周末版画工作坊' }).click();
+  await visible(page.locator('.promotion-history li'));
+  await page.reload();
+  const log = page.locator('.promotion-history li');
+  await visible(log.filter({ hasText: '周予安' }).filter({ hasText: '已确认学生取消报名' }));
+  assert.equal(await log.count(), 1);
+  await visible(log.locator('time'));
 
   await page.setViewportSize({ width: 390, height: 840 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -126,7 +134,7 @@ try {
   await click('关闭');
   await click('候补 1');
   await search.fill('唐');
-  await visible(page.getByText(/候补第 1 位/));
+  await visible(page.locator('[data-registration]').filter({ hasText: '唐雨禾' }).getByText(/候补第 1 位/));
   await click('查看详情');
   await visible(page.getByText('暂无历史记录'));
   await click('关闭');

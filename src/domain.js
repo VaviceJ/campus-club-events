@@ -36,11 +36,15 @@ function getRegistration(db, id) {
   return row;
 }
 
-function fillVacancies(db, event, now) {
+function fillVacancies(db, event, now, reason) {
   if (event.status === 'draft' || Date.parse(event.startsAt) <= now) return [];
   const available = Math.max(0, event.capacity - occupied(db, event.id));
   const promoted = queue(db, event.id).slice(0, available);
-  for (const row of promoted) row.status = 'confirmed';
+  promoted.forEach((row, index) => {
+    row.status = 'confirmed';
+    // 普通审核也会经过候补队列，仅释放名额和扩容产生递补历史。
+    if (reason) row.promotion = { reason, at: new Date(now).toISOString(), rank: index + 1 };
+  });
   return promoted;
 }
 
@@ -73,8 +77,9 @@ export function saveEvent(db, actor, data, now = Date.now()) {
     startsAt: new Date(starts).toISOString(), deadline: new Date(deadline).toISOString(),
   };
   if (existing) {
+    const expanded = capacity > existing.capacity;
     Object.assign(existing, values);
-    fillVacancies(db, existing, now);
+    fillVacancies(db, existing, now, expanded ? 'expansion' : undefined);
     return existing;
   }
   const event = { id: crypto.randomUUID(), ...values };
@@ -132,7 +137,7 @@ export function cancel(db, actor, id, now = Date.now()) {
   if (Date.parse(event.startsAt) <= now) throw new Error('活动已开始，无法取消报名。');
   const freedSeat = row.status === 'confirmed';
   row.status = 'cancelled';
-  return freedSeat ? fillVacancies(db, event, now) : [];
+  return freedSeat ? fillVacancies(db, event, now, 'cancellation') : [];
 }
 
 export function checkIn(db, actor, id, now = Date.now()) {
