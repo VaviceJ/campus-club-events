@@ -1,5 +1,5 @@
 import * as domain from './domain.js';
-import { createSeed, people } from './seed.js';
+import { addPendingExamples, createSeed, demoHistory, people } from './seed.js';
 
 export const storageKey = 'campus-club-events:v1';
 const operations = {
@@ -19,6 +19,17 @@ function readDatabase() {
   const db = JSON.parse(raw);
   if (db.version !== 1 || !Array.isArray(db.events) || !Array.isArray(db.registrations)) {
     throw new Error('本地演示数据格式异常，请重置数据。');
+  }
+  // 旧演示库没有归档编号，按学生和活动名补齐样例，保留原记录。
+  if (!db.demoHistoryVersion) {
+    db.demoHistoryVersion = 1;
+    const archive = db.archive ?? [];
+    db.archive = archive.concat(demoHistory().filter(sample => !archive.some(row =>
+      row.studentId === sample.studentId && row.title === sample.title)));
+  }
+  if (!db.pendingExamples) {
+    addPendingExamples(db, Date.now());
+    db.pendingExamples = true;
   }
   return db;
 }

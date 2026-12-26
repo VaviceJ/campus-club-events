@@ -185,3 +185,29 @@ dialog .row-actions { justify-content: end; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
+
+.review-tools, .review-meter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; }
+.review-meter { padding: 16px; }
+.review-meter progress { flex: 1 1 100px; accent-color: var(--accent); }
+.review-meter small { flex-basis: 100%; color: var(--accent); }
+.review-tools [aria-pressed="true"] { background: var(--accent); color: white; }
+.review-tools input { flex: 1 1 220px; min-width: 0; }
+#review-count { font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+[data-student][hidden] { display: none; }
+[data-student] small { color: var(--muted); }
+.history-line { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  margin: 10px 0 20px; padding: 12px 16px; background: var(--accent-wash); border-radius: var(--radius); }
+.history-line strong { font-size: 24px; color: var(--accent); }
+.student-detail { overflow-wrap: anywhere; }
+.student-detail h2 { color: var(--accent); text-align: center; }
+.student-meta { text-align: center; line-height: 1.9; }
+.reason { overflow-wrap: anywhere; white-space: pre-wrap; }
+#reject-form textarea { display: block; width: 100%; margin: 8px 0 16px; resize: vertical; }
+#reject-form [role="alert"] { color: var(--accent); }
+.student-detail .row-actions { flex-wrap: wrap; }
+
+.promotion-history ol { list-style: none; padding: 0 20px; }
+.promotion-history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 0; }
+.promotion-history li + li { border-top: 1px solid var(--line); }
+.promotion-history strong { color: var(--accent); }
+.promotion-history p, .promotion-history time { color: var(--muted); font-size: 14px; }

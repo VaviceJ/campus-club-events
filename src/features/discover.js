@@ -95,7 +95,8 @@ export function detail(db, event, actor) {
         <a class="button secondary" href="#/mine">查看我的报名</a>` : ''}
       ${canApply ? `${button(label === '可候补' ? '申请候补' : '提交报名', 'apply', event.id, 'primary')}
         <p class="hint">提交后由社团组织者审核。${label === '可候补' ? '通过审核后进入候补队列。' : ''}</p>` : ''}
-      ${actor.role !== 'student' ? '<p class="hint">可切换到学生身份体验报名。</p>' : ''}
+      ${actor.role === 'organizer' ? `<a class="button primary" href="${href('review', event.id)}">管理报名</a>` : ''}
+      ${actor.role === 'staff' ? '<p class="hint">可切换到学生身份体验报名。</p>' : ''}
     </aside>
   </div>`;
 }

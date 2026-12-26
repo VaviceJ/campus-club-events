@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  activeRegistration, apply, cancel, checkIn, closeEvent, closeSelfCheckIn, occupied,
+  attendanceHistory, activeRegistration, apply, cancel, checkIn, closeEvent, closeSelfCheckIn, occupied,
   openSelfCheckIn, queue, review, saveEvent, selfCheckIn,
 } from '../src/domain.js';
 import { createSeed, people } from '../src/seed.js';
@@ -72,6 +72,28 @@ test('拒绝重复申请、越权、无效日期、容量下调和活动开始�
   assert.throws(() => cancel(db, lin, 'r1', Date.parse(db.events[0].startsAt)), /已开始/);
 });
 
+test('出勤率排除取消、未结束、结束时间未知、候补与本次活动', () => {
+  const db = createSeed(new Date(now));
+  const history = attendanceHistory(db, 'lin', 'film', now);
+  assert.deepEqual([history.rate, history.cancelled, history.missed], [50, 1, 1]);
+  delete db.archive;
+  assert.equal(attendanceHistory(db, 'lin', 'film', now).rate, null);
+  db.events[0].endsAt = new Date(now + 1).toISOString();
+  assert.equal(attendanceHistory(db, 'lin', 'film', now).rate, null);
+  db.events[0].endsAt = new Date(now - 1).toISOString();
+  assert.equal(attendanceHistory(db, 'lin', 'film', now).rate, 0);
+  assert.equal(attendanceHistory(db, 'lin', 'print', now).rate, null);
+  assert.equal(attendanceHistory(db, 'zhou', 'film', now).rate, null);
+});
+
+test('拒绝报名必须填写理由，校验失败时保留待审核状态', () => {
+  const db = seed();
+  assert.throws(() => review(db, organizer, 'r5', 'reject', now, '   '), /拒绝理由/);
+  const row = review(db, organizer, 'r5', 'reject', now, '  请补充材料  ');
+  assert.equal(row.status, 'rejected');
+  assert.equal(row.rejectionReason, '请补充材料');
+});
+
 test('学生用有效签到码更新原有报名记录，与人工签到共用去重规则', () => {
   const db = seed();
   const { code } = openSelfCheckIn(db, staff, 'print', now);
@@ -109,4 +131,25 @@ test('更换后的旧码、到期的码和已关闭的签到均无法使用', ()
   closeSelfCheckIn(db, staff, 'print');
   assert.throws(() => selfCheckIn(db, lin, 'print', second.code, now + 2000), /已经结束/);
   assert.equal(activeRegistration(db, 'print', lin.id).checkedInAt, null);
+});
+
+test('扩容按原顺位记录多人递补，后续取消仍保留记录', () => {
+  const db = seed();
+  const event = db.events.find(item => item.id === 'print');
+  const waiting = queue(db, event.id);
+  saveEvent(db, organizer, { ...event, capacity: 4 }, now);
+  assert.deepEqual(waiting.map(row => row.promotion), [1, 2].map(rank =>
+    ({ reason: 'expansion', rank, at: new Date(now).toISOString() })));
+  cancel(db, zhou, 'r3', now + 1000);
+  assert.equal(waiting[0].promotion.rank, 1);
+  assert.equal(db.registrations.filter(row => row.promotion).length, 2);
+});
+
+test('直接审核不记递补，取消释放名额只记录一次', () => {
+  const db = seed();
+  assert.equal(review(db, organizer, 'r5', 'approve', now).promotion, undefined);
+  cancel(db, lin, 'r1', now);
+  assert.throws(() => cancel(db, lin, 'r1', now), /无法再次/);
+  assert.deepEqual(db.registrations.filter(row => row.promotion).map(row => [row.studentId, row.promotion]),
+    [['zhou', { reason: 'cancellation', rank: 1, at: new Date(now).toISOString() }]]);
 });
