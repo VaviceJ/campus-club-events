@@ -28,6 +28,13 @@ export const option = (value, label, selected) => `
   <option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
 export const button = (label, action, id, style = 'secondary') => `
   <button type="button" class="button ${style}" data-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`;
+export const pillGroup = (label, name, options, current) => `
+  <div class="filter-group">
+    <span class="filter-label">${esc(label)}</span>
+    <div class="pills" role="group" aria-label="${esc(label)}">
+      ${options.map(([value, text]) => `<button type="button" class="pill" data-filter="${esc(name)}" data-value="${esc(value)}" aria-pressed="${current === value}">${esc(text)}</button>`).join('')}
+    </div>
+  </div>`;
 
 const paths = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',

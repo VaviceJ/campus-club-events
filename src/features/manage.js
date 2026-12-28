@@ -12,7 +12,8 @@ export function management(db) {
       <div class="panel stat"><span>已发布活动</span><strong>${published}</strong></div>
       <div class="panel stat"><span>待审核报名</span><strong>${pending}</strong></div>
     </div>
-    <div class="stack">${db.events.map(event => {
+    <div class="section-title"><h2>活动列表</h2><span>共 ${db.events.length} 场</span></div>
+    ${db.events.length ? `<div class="stack">${db.events.map(event => {
       const awaiting = db.registrations.filter(row => row.eventId === event.id && row.status === 'pending').length;
       return `<article class="panel result-row"><div>
         <a class="result-title" href="${href('review', event.id)}">${esc(event.title)}</a>
@@ -20,7 +21,8 @@ export function management(db) {
       </div><div class="row-actions">${badge(eventAvailability(db, event))}${awaiting ? badge(awaiting + ' 待审核', 'amber') : ''}
         <a class="button secondary" href="${href('review', event.id)}">管理报名</a>
       </div></article>`;
-    }).join('')}</div>`;
+    }).join('')}</div>`
+      : empty('还没有活动', '点击右上角“创建活动”，保存草稿或直接发布。', '<a class="button primary" href="#/edit">创建活动</a>')}`;
 }
 
 export function editEvent(event) {
@@ -97,7 +99,7 @@ export function reviewPage(db, event, { status = 'all', query = '' } = {}) {
       <progress aria-label="名额使用情况" value="${used}" max="${event.capacity}"></progress><span title="已报名人数 / 总名额">${used}/${event.capacity}</span>
       ${used >= event.capacity ? '<small>名额已满，审核通过后进入候补队列。</small>' : ''}
     </div>
-    <div class="section-title"><h2>报名名单</h2>${badge(eventAvailability(db, event))}</div>
+    <div class="section-title"><h2>报名名单</h2><span>共 ${rows.length} 条</span>${badge(eventAvailability(db, event))}</div>
     <div class="review-tools">
       ${tabs.join('')}
       <input type="search" id="student-search" aria-label="搜索学生姓名或学号" placeholder="搜索学生姓名或学号" value="${esc(query)}">
